@@ -1,0 +1,97 @@
+KLIP ATOLYESI
+=============
+Uzun videolarindan altyazili, yuzu ortalanmis dikey (9:16) klipler cikarir.
+Her sey kendi bilgisayarinda calisir. Watermark yok, sure siniri yok.
+
+KURULUM (bir kez)
+1) Bu klasoru bilgisayarinda bir yere cikar (ornek: C:\KlipAtolyesi).
+   Klasor yolunda mumkunse Turkce karakter olmasin.
+2) "kur.bat" dosyasina cift tikla. Python yoksa kendisi kurar; bu durumda
+   pencere kapanir ve kur.bat'a bir kez daha cift tiklaman gerekir.
+   Paketlerin inmesi birkac dakika surer.
+
+ARAYUZ (v0.7)
+- Ust cubukta bolum gecisleri ve "Secili klipleri olustur" dugmesi hep gorunur.
+- Her bolum ve her klip acilip kapanir (Video, Ayarlar, Kadraj ve notlar, Klipler, Hazir klipler).
+  Hangisinin acik oldugu hatirlanir. Koyu/acik tema bilgisayarin ayarina gore otomatik.
+
+KULLANIM
+1) "baslat.bat" dosyasina cift tikla. Tarayicida bir sayfa acilir.
+   (Siyah pencere acik kalmali.)
+2) "Video sec" ile videonu sec; ya da kutuya dosya yolunu veya YouTube linkini
+   yapistirip "Ac / Indir"e bas (en fazla 1080p indirilir).
+3) Ayarlar: istedigin altyazi stilinin resmine tikla (kendi videonun karesi
+   uzerinde gorursun). "Detaylar"dan yuzun ne kadar yakin olacagini sec.
+4) "Yaziya dok ve en iyi anlari bul" butonuna bas. Ilk seferde konusma
+   modeli indirilir (en iyi kalite yaklasik 1,5 GB, bir kere).
+5) Her klip icin "Onizleme videosu" ile kadraji ve altyaziyi izle; gerekirse
+   baslangic/bitis saniyesini ve altyazi metnini duzelt.
+6) Ustte sabit duran cubuktaki "Secili klipleri olustur" dugmesine bas (asagi
+   inmene gerek yok). Klipler Videolar\Klipler klasorune kaydedilir
+   (Ayarlar'dan degistirebilirsin).
+7) Begenmedigin klipler icin "Hazir klipler" bolumunde videolari isaretle,
+   ne degissin yaz ya da hazir dugmelere bas, "Revize et" de. Sadece o klipler
+   yeniden yapilir; eski surumler silinmez ("Eski surumler").
+
+LIMIT YOK: GEMINI SART DEGIL
+Program anahtarsiz ve sinirsiz calisir (hepsi bu bilgisayarda, ucretsiz):
+- Klipleri kendi secer (soru/heyecan/komik-samimi anlar, cumle bitmeden kesmez).
+- Altyazida yanlis duyulan isimleri "ozel isimler" listenden otomatik duzeltir.
+- Revize kutusuna yazdigin Turkce komutlari kendi anlar
+  (ornek: "yuzum cok uzak, yakinlastir", "altyaziyi kucult ve yukari al").
+- Notlarim kutusundaki istekleri (yuz yakinligi, altyazi) ayara cevirir.
+
+CLAUDE ILE KLIP SEC (ucretsiz, sinirsiz, daha akilli secim)
+4. adimdaki "Claude ile klip sec" bolumunde: (1) "Istegi kopyala"ya bas,
+(2) Claude sohbetine yapistirip gonder, (3) Claude'un cevabini (JSON) kutuya
+yapistir, "Uygula"ya bas. Klipler ve yanlis duyulan kelime duzeltmeleri gelir.
+(Program Claude'u dogrudan cagiramaz; bu yontem sohbet planini kullanir, API ucreti yoktur.)
+
+GEMINI (tamamen istege bagli bonus)
+Anahtar girersen Gemini ekstra yardim eder. Hakki dolarsa, anahtar bozulursa ya da
+model kaldirilirsa program sessizce ucretsiz yerel yonteme doner; hata gostermez.
+Anahtar https://aistudio.google.com/apikey adresinden alinir ve sadece bu
+bilgisayarda saklanir (Windows'ta %APPDATA%\KlipAtolyesi\ayarlar.json).
+"Gemini'yi kullan" kutusunu kapatirsan program tamamen yerel calisir.
+
+VARSAYILAN KALITE VE KADRAJ
+- Cikti her zaman 60 fps, yuksek kalite (CRF 16), 1080x1920. (Kaynak video 30 fps ise
+  goruntu hareketi 30 fps'tir; kamera hareketi 60 fps akici olur.)
+- Yuz hicbir ayarda cok yakin olmaz (ust sinir var). Yuz genisligi kadrajin: Uzak ~%27,
+  Orta ~%33 (onerilen), Yakin ~%41'i kadardir; ayar: Kadraj ve notlar > "Yuz kadrajda ne kadar yakin olsun?".
+- KAMERA ANAHTAR KARELERLE CALISIR (v0.7): Yuz saniyede 8 kez bulunur; program, video
+  editorlerindeki gibi "anahtar kareler" (keyframe) koyar: yuz ortada kaldikca kamera sabit
+  bekler, yuz kayinca iki anahtar kare arasinda yumusak (ease-in/ease-out) kayar. Yuz yatayda
+  hep ortada, dikeyde kadrajin %40'inda durur (Shorts/TikTok/Reels'in ust ve alt arayuzunun disinda).
+  Yuz kaynak videonun kenarindaysa kadraj biraz disari tasabilir; tasan yer bulanik dolgu olur.
+- Platform arayuzu (ust ~%15, alt ~%22) yuz ve altyazi icin bos birakilir.
+- Onizleme videosu bilerek kucuk ve dusuk kalitedir (hizli olsun diye); gercek klip degildir.
+
+YOUTUBE "BOT KONTROLU" HATASI
+YouTube bazen "bot degilsin" diye giris ister. Program bu durumda kendisi Firefox, Edge,
+Chrome, Brave sirasiyla bilgisayardaki tarayicinin YouTube oturumunu (cerezini) dener.
+- EN SAGLAM YOL: Firefox'ta YouTube'a giris yap, sonra programda linki tekrar dene.
+  (Chrome ve Edge cerezlerini Windows kilitledigi icin cogu zaman okunamaz.)
+- Ayarlar > "YouTube indirme" bolumunden tek bir tarayici secebilir, "Kapali" yapabilir ya da
+  bir cookies.txt dosyasi gosterebilirsin. Cerezler yalnizca YouTube'a baglanmak icin kullanilir,
+  hicbir yere kaydedilmez ya da gonderilmez.
+- En kesin yol (kendi videon icin): YouTube Studio'dan indir, "Video sec" ile ver.
+
+GUNCELLEME
+- Yeni surum ZIP olarak geldiginde ZIP'i ESKI klasorun ustune cikar ("uzerine yaz").
+  Ayarlarin ve videolarin %APPDATA%\KlipAtolyesi icinde durur, silinmez; kur.bat'i tekrar
+  calistirmana gerek yok (OKU-BENI'de "kur.bat'i tekrar calistir" yazmadikca).
+- "guncelle.bat" programi degil, sadece YouTube indirme bilesenini (yt-dlp) gunceller.
+- Depo (GitHub) ayarliysa program acilista yeni surumu kendisi bulur ve sayfanin ustunde cikan
+  "Yeni surum var" seridindeki "Guncelle" dugmesiyle kendini gunceller; ZIP gerekmez.
+
+NOTLAR
+- YouTube linki calismazsa "guncelle.bat" dosyasina cift tikla (YouTube sik degisir).
+- Yazi tipleri: Poppins, Montserrat, Outfit (SIL Open Font License, app\fonts klasorunde lisanslari var).
+- Altyazi stilleri: Kalin cerceveli (beyaz/sari), Minimal, Altin kucuk harf, Vurgulu, Kutulu, Sade.
+  Stil secince boyut/yukseklik/kelime sayisi o stile gore ayarlanir; sonra elle degistirebilirsin.
+- Verilerin ve ayarlarin yeri: Windows'ta %APPDATA%\KlipAtolyesi. Program klasorunu silsen de kalir.
+- Yuz cok yakin gorunmesin diye kenarlarda bosluk acilirsa bosluk bulanik dolgu ile
+  doldurulur (yapay zeka ile yeni goruntu uretilmez).
+- Yuz algilama: OpenCV (Haar). Internet varsa daha saglam olan YuNet modeli
+  ilk seferde indirilir.

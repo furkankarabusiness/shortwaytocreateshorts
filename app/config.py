@@ -1,0 +1,162 @@
+import os
+import shutil
+import threading
+from pathlib import Path
+
+from .common import read_json, write_json
+
+ROOT = Path(__file__).resolve().parent.parent
+APP = ROOT / "app"
+FONT_DIR = APP / "fonts"
+MODEL_DIR = APP / "models"
+WEB_DIR = APP / "web"
+
+
+def _user_dir():
+    """Settings, API key and caches live here, NOT in the program folder, so a new zip never loses them."""
+    env = os.environ.get("KLIP_HOME")
+    if env:
+        return Path(env)
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming")) / "KlipAtolyesi"
+    return Path.home() / ".klip-atolyesi"
+
+
+def _default_out():
+    videos = Path.home() / "Videos"
+    return (videos if videos.is_dir() else Path.home()) / "Klipler"
+
+
+USER = _user_dir()
+DATA = USER / "veri"
+SETTINGS_FILE = USER / "ayarlar.json"
+OUT_DEFAULT = _default_out()
+
+
+def _migrate():
+    """First run of a new folder: carry over settings (and the Gemini key) from an older copy."""
+    try:
+        USER.mkdir(parents=True, exist_ok=True)
+        if SETTINGS_FILE.exists():
+            return
+        cands = [ROOT / "ayarlar.json"]
+        try:
+            cands += list(ROOT.parent.glob("KlipAtolyesi*/ayarlar.json"))
+            cands += list(ROOT.parent.glob("*/KlipAtolyesi*/ayarlar.json"))
+        except OSError:
+            pass
+        cands = [c for c in cands if c.is_file()]
+        if cands:
+            newest = max(cands, key=lambda c: c.stat().st_mtime)
+            shutil.copyfile(newest, SETTINGS_FILE)
+    except OSError:
+        pass
+
+
+def _upgrade_settings():
+    """One-time bumps so older saved choices do not keep the weaker speech model or the far-away framing."""
+    try:
+        data = read_json(SETTINGS_FILE, None)
+        if isinstance(data, dict) and data.get("_v", 0) < 4:
+            v = data.get("_v", 0)
+            if v < 2:
+                data["whisper_model"] = "large-v3-turbo"
+            data["_v"] = 4
+            data.update(fps=60, crf=16, closeness="orta", allow_pad=True, use_ai=True)
+            notes = str(data.get("notes", "")).strip()
+            if v < 3 and "cümlem bitmeden" not in notes:       # keep the user's own notes, add the standing wishes
+                notes = (notes + "\n" + DEFAULT_NOTES).strip()
+            elif v >= 3:
+                if OLD_FACE_NOTE in notes:                       # the old "stay a bit far" wish is replaced
+                    notes = notes.replace(OLD_FACE_NOTE, FACE_NOTE)
+                elif "sürekli ortada" not in notes:
+                    notes = (notes + "\n" + FACE_NOTE).strip()
+            data["notes"] = notes
+            write_json(SETTINGS_FILE, data)
+    except Exception:
+        pass
+
+
+OLD_FACE_NOTE = ("Yüzüm hiçbir zaman çok yakın olmasın. İçerik yatay, bu yüzden yüzüm kadrajda biraz uzak dursun ama "
+                 "abartı derecede uzak da olmasın.")
+FACE_NOTE = ("Yüzüm hiçbir zaman çok yakın olmasın ama fazla uzak da durmasın: yüzüm kadrajın kabaca üçte birini "
+             "kaplasın. Kamera yüzümü sürekli ortada tutsun (anahtar kareli, yumuşak takip). "
+             "Yüz ve altyazı platformların üst ve alt arayüzüne girmesin.")
+DEFAULT_NOTES = (
+    FACE_NOTE + " Transkriptte cümlelerime dikkat et: cümlem bitmeden videoyu ya da "
+    "klibi bitirme, anlamlı bir cümle tamamlanınca bitir. Samimi, komik ve en iyi anları yakala. "
+    "Çıktı her zaman 60 fps ve yüksek kalitede olsun.")
+
+_migrate()
+_upgrade_settings()
+
+# GitHub "kullanici/depo" adi; doluysa arac yeni surumleri oradan kendisi cekebilir
+UPDATE_REPO = "furkankarabusiness/shortwaytocreateshorts"
+
+OUT_W, OUT_H = 1080, 1920
+
+DEFAULTS = {
+    "gemini_key": "",
+    "gemini_model": "gemini-flash-latest",
+    "whisper_model": "large-v3-turbo",   # small | medium | large-v3-turbo
+    "language": "tr",              # tr | en | auto
+    "hints": "",                   # names / words for the transcription
+    "fixes": "",                   # "yanlis=dogru" per line
+    "clip_count": 6,
+    "min_len": 20,
+    "max_len": 60,
+    "layout": "crop",              # crop | blur
+    "closeness": "orta",           # uzak | orta | yakin : how big the face is in the vertical frame
+    "allow_pad": True,             # open space above/below/sides and fill it with a blurred background
+    "zoom": 1.0,
+    "notes": DEFAULT_NOTES,        # free-text notes: used when picking clips and when revising
+    "use_ai": True,                # Gemini is optional; False = everything stays on this computer
+    "ai_fix_text": True,           # let Gemini repair mis-heard words in the clip text
+    "fps": 60,                      # final clips are always 60 fps
+    "crf": 16,                      # high quality (lower = better)
+    "caption_style": "kalin",    # vurgulu | sade | kutulu | kapali
+    "caption_words": 3,
+    "caption_size": 76,
+    "caption_y": 62,               # percent from the top (center of caption)
+    "caption_color": "#FFFFFF",
+    "caption_hi_color": "#F5C518",
+    "yt_cookies": "auto",           # YouTube bot check: auto = try Firefox/Edge/Chrome/Brave cookies, off = never
+    "yt_cookie_file": "",          # optional cookies.txt exported from a browser
+    "out_dir": "",
+}
+
+_lock = threading.Lock()
+
+
+def load_settings():
+    with _lock:
+        data = read_json(SETTINGS_FILE, {}) or {}
+    s = dict(DEFAULTS)
+    s.update({k: v for k, v in data.items() if k in DEFAULTS})
+    if not s["gemini_key"]:
+        s["gemini_key"] = os.environ.get("GEMINI_API_KEY", "")
+    return s
+
+
+def save_settings(patch):
+    with _lock:
+        data = read_json(SETTINGS_FILE, {}) or {}
+        for k, v in patch.items():
+            if k in DEFAULTS:
+                data[k] = v
+        write_json(SETTINGS_FILE, data)
+    return load_settings()
+
+
+def public_settings(s=None):
+    s = dict(s or load_settings())
+    s["has_key"] = bool(s.get("gemini_key"))
+    s["gemini_key"] = ""
+    s["out_default"] = str(OUT_DEFAULT)
+    return s
+
+
+def out_dir_for(name, settings=None):
+    s = settings or load_settings()
+    base = Path(s["out_dir"]) if s.get("out_dir") else OUT_DEFAULT
+    return base / name

@@ -1,0 +1,7 @@
+faster-whisper>=1.1.0
+opencv-python-headless>=4.9,<5
+numpy>=1.26
+Pillow>=10.0
+imageio-ffmpeg>=0.5.1
+yt-dlp[default]>=2025.11.12
+deno>=2.0
