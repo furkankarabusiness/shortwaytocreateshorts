@@ -182,6 +182,8 @@ details.clip>summary:hover{background:rgba(255,255,255,.16)}
 .ocard .name{font-size:12.5px;margin:7px 0;word-break:break-word}
 .vtag{display:inline-block;background:var(--fill2);color:var(--ink);border-radius:7px;padding:0 7px;font-size:11.5px;margin-left:6px;font-weight:600}
 .newtag{background:var(--accent);color:#fff}
+button.danger{color:var(--accent);border:1px solid var(--accent);background:transparent;padding:6px 14px;font-size:13px}
+button.danger:hover{background:var(--accent);color:#fff}
 .rvpanel{margin-top:22px;background:var(--fill);border-radius:20px;padding:16px 18px}
 .res{margin:8px 0 0;padding:9px 12px;border-radius:12px;font-size:13.5px}
 .res.ok{background:var(--fill)}.res.no{background:var(--accent-soft)}
@@ -318,10 +320,10 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
       <span class="chev"><svg width="8" height="14" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary>
     <div class="body">
       <div class="row"><button id="reveal">Klasörü aç</button><span class="muted" id="outdir"></span></div>
-      <div class="note" style="margin:10px 0 0">Beğenmediğin videoları işaretle, aşağıya ne değişsin yaz, “Revize et”e bas. Sadece o klipler yeniden yapılır; diğerleri aynı kalır.</div>
+      <div class="note" style="margin:10px 0 0">Beğenmediğin videoları işaretle, aşağıya ne değişsin yaz, “Revize et”e bas. Sadece o klipler yeniden yapılır; diğerleri aynı kalır. Silmek için işaretleyip “Seçilenleri sil”e bas.</div>
       <div class="outs" id="outs"></div>
       <div class="rvpanel" id="rvpanel">
-        <div class="row" style="margin-bottom:6px"><b>Revize</b> <span class="muted" id="rvcount"></span> <a href="#" id="rvall" class="muted">hepsini seç</a></div>
+        <div class="row" style="margin-bottom:6px"><b>Revize</b> <span class="muted" id="rvcount"></span> <a href="#" id="rvall" class="muted">hepsini seç</a> <button id="rvdel" class="danger" style="margin-left:auto">Seçilenleri sil</button></div>
         <div class="row" id="tags" style="gap:7px;margin:8px 0 12px"></div>
         <label>Ya da kendi cümlenle yaz (ücretsiz, anahtar gerekmez)</label>
         <textarea id="rvcmd" rows="3" placeholder="Örn: Yüzüm çok yakın, biraz uzaklaştır. Altyazıdaki “kabar hale” yazısını “Hale Cabbar” yap. Başlangıcı 2 saniye erken al."></textarea>
@@ -602,7 +604,7 @@ const TAGS=[['uzaklastir','Yüzü uzaklaştır'],['yaklastir','Yüzü yaklaştı
 $('#tags').innerHTML=TAGS.map(([k,n])=>`<button class="tg" data-tag="${k}">${n}</button>`).join('');
 function outCard(f,newest){
   return `<div class="ocard ${f.clip_id!=null&&S.rv.has(f.clip_id)?'sel':''}" data-cid="${f.clip_id??''}">
-    <div class="hd">${f.clip_id!=null?`<input type="checkbox" class="rvsel" ${S.rv.has(f.clip_id)?'checked':''} title="Revize edilecek">`:''}<span>${esc(f.title||f.name)}${f.ver>1?`<span class="vtag">v${f.ver}</span>`:''}${S.newFiles.has(f.name)?'<span class="vtag newtag">yeni</span>':''}</span></div>
+    <div class="hd">${f.clip_id!=null?`<input type="checkbox" class="rvsel" ${S.rv.has(f.clip_id)?'checked':''} title="Seç (revize ya da sil)">`:''}<span>${esc(f.title||f.name)}${f.ver>1?`<span class="vtag">v${f.ver}</span>`:''}${S.newFiles.has(f.name)?'<span class="vtag newtag">yeni</span>':''}</span></div>
     <video controls preload="metadata" src="${f.url}"></video>
     <div class="name muted">${f.note?esc(f.note)+'<br>':''}${(f.size/1048576).toFixed(1)} MB</div>
     <a href="${f.url}?dl=1" download="${esc(f.name)}"><button>İndir</button></a>
@@ -625,6 +627,17 @@ document.addEventListener('change',e=>{
   const c=e.target.closest('.ocard'); const id=+c.dataset.cid;
   if(e.target.checked) S.rv.add(id); else S.rv.delete(id); c.classList.toggle('sel',e.target.checked); updRv();
 });
+$('#rvdel').onclick=async()=>{
+  try{
+    if(!S.rv.size) throw new Error('Önce silinecek videoları işaretle.');
+    const n=S.rv.size;
+    if(!confirm(`${n} videonun bütün sürümleri bilgisayarından silinecek. Bu geri alınamaz. Devam edilsin mi?`)) return;
+    $$('#outs video').forEach(v=>{ v.pause(); v.removeAttribute('src'); v.load(); });
+    const r=await api('/api/deleteouts',{clip_ids:[...S.rv]});
+    S.rv.clear(); await refresh();
+    show(r.failed&&r.failed.length?`${r.deleted} dosya silindi, ${r.failed.length} dosya silinemedi (başka bir programda açık olabilir): ${r.failed.join(', ')}`:`${n} video silindi (${r.deleted} dosya).`, r.failed&&r.failed.length?'err':'ok');
+  }catch(e){ show(e.message,'err'); await refresh(); }
+};
 $('#rvall').onclick=e=>{ e.preventDefault(); const ids=$$('.ocard[data-cid]:not([data-cid=""])').map(c=>+c.dataset.cid); const all=ids.every(i=>S.rv.has(i)); ids.forEach(i=>all?S.rv.delete(i):S.rv.add(i)); renderOuts(); };
 $('#tags').addEventListener('click',e=>{ const b=e.target.closest('.tg'); if(!b) return; const k=b.dataset.tag; if(S.tags.has(k)) S.tags.delete(k); else S.tags.add(k); b.classList.toggle('on',S.tags.has(k)); });
 $('#rvgo').onclick=async()=>{

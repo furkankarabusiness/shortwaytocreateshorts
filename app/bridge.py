@@ -56,7 +56,7 @@ def extract_json(text):
             return _loads(c)
         except ValueError:
             continue
-    raise ValueError("Yapıştırdığın metinde geçerli bir JSON bulamadım. Claude'un cevabının tamamını (süslü parantezler dahil) yapıştırdığından emin ol.")
+    raise ValueError("Yapıştırdığın metinde geçerli bir JSON bulamadım. Bu kutuya komut yazılmaz, Claude'un cevabı yapıştırılır (süslü parantezler dahil). Videoları silmek ya da değiştirmek için “Hazır” bölümünü kullan.")
 
 
 def merge_fixes(old, fixes):

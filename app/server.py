@@ -266,6 +266,29 @@ def _understand(settings, cmd, clip, eff, text, scope="clip"):
     return None, "Bu komutu anlayamadım. " + localai.EXAMPLES, False
 
 
+def delete_outputs(proj, ids):
+    """Delete the finished videos (every version) of the given clips. Only files this project made are touched."""
+    d = _out_dir(proj)
+    deleted, failed = 0, []
+    with LOCK:
+        for c in proj["clips"]:
+            if c["id"] not in ids:
+                continue
+            keep = []
+            for v in c.get("versions") or []:
+                f = d / os.path.basename(str(v.get("file", "")))
+                try:
+                    if f.is_file():
+                        f.unlink()
+                        deleted += 1
+                except OSError:
+                    failed.append(f.name)
+                    keep.append(v)                      # still there (open in a player?): keep it listed
+            c["versions"] = keep
+        project.save(proj)
+    return {"deleted": deleted, "failed": failed}
+
+
 def do_revise(job, proj, settings, items):
     """items: [{clip_id, command, quick:[...]}]. Changes only that clip, then renders it again."""
     out_dir = _out_dir(proj, settings)
@@ -621,6 +644,19 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Önce revize edilecek klibi seç ve bir komut yaz ya da düğmelerden birine bas.")
                 job = jobs.start("revise", lambda j: do_revise(j, proj, settings, items))
                 return self._json({"job": job.id})
+            if p == "/api/deleteouts":
+                proj = _need_project()
+                ids = set()
+                for i in data.get("clip_ids", []):
+                    try:
+                        ids.add(int(i))
+                    except (TypeError, ValueError):
+                        pass
+                if not ids:
+                    raise ValueError("Önce silinecek videoları işaretle.")
+                if jobs.running():
+                    raise ValueError("Şu an bir işlem sürüyor. Bitince tekrar dene.")
+                return self._json(delete_outputs(proj, ids))
             if p == "/api/previewvideo":
                 proj = _need_project()
                 settings = config.load_settings()

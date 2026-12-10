@@ -54,6 +54,13 @@ Anahtar https://aistudio.google.com/apikey adresinden alinir ve sadece bu
 bilgisayarda saklanir (Windows'ta %APPDATA%\KlipAtolyesi\ayarlar.json).
 "Gemini'yi kullan" kutusunu kapatirsan program tamamen yerel calisir.
 
+URETILEN VIDEOLARI SILMEK (v0.7.4)
+- "Hazir" bolumunde silmek istedigin videolari isaretle, "Secilenleri sil" dugmesine bas; onay sorar.
+  O videolarin tum surumleri bilgisayarindan silinir (geri alinamaz). Sadece bu programin urettigi
+  dosyalar silinir; klipler listede kalir, istersen yeniden uretebilirsin.
+- Klipler bolumundeki "Claude ile klip sec" kutusu sadece Claude'un cevabini (JSON) yapistirmak icindir;
+  oraya komut yazilmaz.
+
 VARSAYILAN KALITE VE KADRAJ
 - Cikti her zaman 60 fps, yuksek kalite (CRF 16), 1080x1920. (Kaynak video 30 fps ise
   goruntu hareketi 30 fps'tir; kamera hareketi 60 fps akici olur.)
