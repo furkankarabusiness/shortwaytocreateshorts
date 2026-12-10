@@ -259,10 +259,10 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
       </details>
       <details class="sub" id="ytsub">
         <summary>YouTube indirme (bot kontrolü çıkarsa)</summary>
-        <div class="help">YouTube bazen “bot değilsin” diye giriş ister. <b>Otomatik</b> seçiliyse program bu hatada Firefox, Edge, Chrome, Brave sırasıyla bu bilgisayardaki tarayıcının YouTube oturumunu (çerezini) kullanmayı dener. Çerezler yalnızca YouTube'a bağlanmak için kullanılır, hiçbir yere kaydedilmez ya da gönderilmez. <b>En sağlam yol Firefox'ta YouTube'a giriş yapmaktır</b>; Chrome ve Edge çerezlerini Windows kilitlediği için çoğu zaman okunamaz. Kendi videon için en kesin yol: YouTube Studio'dan indirip “Video seç” ile vermek.</div>
+        <div class="help">YouTube bazen “bot değilsin” diye giriş ister. <b>Otomatik</b> seçiliyse program bu hatada önce bir cookies.txt dosyasını, sonra Chrome, Edge, Firefox, Brave sırasıyla tarayıcının YouTube oturumunu dener. Çerezler yalnızca YouTube'a bağlanmak için kullanılır, hiçbir yere kaydedilmez ya da gönderilmez.<br><b>Kendi videon için en kesin yol:</b> YouTube Studio'dan indirip “Video seç” ile vermek.<br><b>Chrome'da çalışan yol (cookies.txt):</b> 1) Chrome'da gizli pencere aç, YouTube'a giriş yap. 2) Aynı sekmede <code>youtube.com/robots.txt</code> adresine git. 3) “Get cookies.txt LOCALLY” gibi bir eklentiyle çerezleri dışa aktar, gizli pencereyi kapat. 4) Dosyayı aşağıdan seç, ya da <b>cookies.txt</b> adıyla şu klasöre koy: <code id="datadir"></code> (İndirilenler klasöründe de bulur.) Not: Windows, Chrome çerezlerini kilitlediği için doğrudan okuma çoğu zaman çalışmaz; cookies.txt bunu aşar.</div>
         <div class="grid">
           <div><label>Tarayıcı çerezi</label><select data-k="yt_cookies"><option value="auto">Otomatik (önerilen)</option><option value="firefox">Sadece Firefox</option><option value="edge">Sadece Edge</option><option value="chrome">Sadece Chrome</option><option value="brave">Sadece Brave</option><option value="off">Kapalı (hiç kullanma)</option></select></div>
-          <div><label>cookies.txt dosyası (isteğe bağlı)</label><input type="text" data-k="yt_cookie_file" placeholder="C:\Users\...\cookies.txt" autocomplete="off"></div>
+          <div><label>cookies.txt dosyası (isteğe bağlı)</label><div class="row" style="flex-wrap:nowrap"><input type="text" data-k="yt_cookie_file" placeholder="Boşsa klasörlerde kendisi arar" autocomplete="off"><button id="pickcookies" type="button">Seç...</button></div></div>
         </div>
       </details>
     </div>
@@ -274,12 +274,12 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
       <span class="chev"><svg width="8" height="14" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary>
     <div class="body">
       <div class="grid">
-        <div><label>Yerleşim</label><select data-k="layout"><option value="crop">Yüzü takip eden dikey kadraj</option><option value="blur">Tam kare + bulanık arka plan</option></select></div>
-        <div><label>Yüz kadrajda ne kadar yakın olsun?</label><select data-k="closeness"><option value="uzak">Uzak (yüz genişliğin yaklaşık %27’si)</option><option value="orta">Orta (yaklaşık %33, önerilen)</option><option value="yakin">Yakın (yaklaşık %41)</option></select></div>
+        <div style="grid-column:1/-1"><label>Klip görünümü</label><select id="look"><option value="clean">Düz kırpma: blur yok (önerilen)</option><option value="pad">Kırpma + gerekirse bulanık dolgu</option><option value="blur">Tam kare + bulanık arka plan</option></select><div class="note" id="looknote"></div></div>
+        <div style="display:none"><select data-k="layout"><option value="crop">crop</option><option value="blur">blur</option></select><input type="checkbox" data-k="allow_pad"></div>
+        <div><label>Yüz kadrajda ne kadar yakın olsun? (yüzün kadraj genişliğine oranı)</label><select data-k="closeness"><option value="uzak">Uzak (%27)</option><option value="orta">Orta (%33, önerilen)</option><option value="yakin">Yakın (%41)</option></select></div>
         <div><label>Ekstra yakınlaştırma: <b id="zv"></b></label><input type="range" data-k="zoom" min="1" max="1.8" step="0.05"></div>
       </div>
-      <label class="check" style="margin-top:14px"><input type="checkbox" data-k="allow_pad"> <span>Gerekirse üstte/yanlarda boşluk aç ve bulanık dolgu ile doldur (yüz telefonda çok yakın görünmesin diye)</span></label>
-      <div class="note" style="border-top:1px solid var(--hair);padding-top:10px">Bu bulanık bir dolgudur, yapay zekâ ile yeni görüntü üretmez. Kamera yüzü <b>anahtar karelerle</b> (yumuşak geçişli) sürekli ortada tutar; yüz hiçbir zaman çok yakın olmaz (üst sınır var). Çıktı sabit olarak <b>60 fps, yüksek kalite</b>.</div>
+      <div class="note" style="border-top:1px solid var(--hair);padding-top:10px;margin-top:14px">Kamera yüzü <b>anahtar karelerle</b> (yumuşak geçişli) sürekli ortada tutar. Bulanık dolgu yapay zekâ ile yeni görüntü üretmez. Çıktı sabit olarak <b>60 fps, yüksek kalite</b>. Netlik, orijinal videonun çözünürlüğüne bağlıdır (1080p videodan dikey kırpma, 4K'dan kırpmaya göre biraz daha yumuşak olur).</div>
       <div class="group-t">Notlarım</div>
       <textarea data-k="notes" rows="3" placeholder="Örn: Yüzüm hiçbir zaman çok yakın olmasın. Samimi ve komik anları seç. Altyazı biraz yukarıda dursun."></textarea>
       <div class="row" style="margin-top:10px"><button class="jb" id="n2s">Notlardan ayarları uygula</button>
@@ -358,12 +358,21 @@ function buildGallery(){
   $('#gal').innerHTML=STYLES.map(([k,n])=>`<button class="sty ${k===cur?'sel':''}" data-style="${k}" title="${esc(n)}"><img alt="${esc(n)}" src="/api/styleprev?style=${k}&v=${S.sv}"><span>${esc(n)}</span></button>`).join('');
 }
 function markGallery(){ $$('.sty').forEach(b=>b.classList.toggle('sel',b.dataset.style===S.settings.caption_style)); }
+const LOOKS={clean:'Üstte/altta blur olmaz. Kamera yüzü ortada tutar, görüntü sadece kırpılır; hiçbir şey eklenmez. Yüz kameraya çok yakın çekilmişse kadrajda iri kalabilir.',
+  pad:'Yüz kameraya çok yakınsa üstte/altta boşluk açılır ve bulanık dolgu ile doldurulur (yüz çok yakın görünmesin diye).',
+  blur:'Yatay görüntü tam kare ortada durur, üstü ve altı bulanık arka planla dolar.'};
+function lookNow(){ const L=document.querySelector('[data-k=layout]').value, P=document.querySelector('[data-k=allow_pad]').checked; return L==='blur'?'blur':(P?'pad':'clean'); }
+function syncLook(){ const v=lookNow(); $('#look').value=v; $('#looknote').textContent=LOOKS[v]; }
+$('#look').addEventListener('change',()=>{ const v=$('#look').value;
+  document.querySelector('[data-k=layout]').value=(v==='blur'?'blur':'crop'); document.querySelector('[data-k=allow_pad]').checked=(v==='pad');
+  $('#looknote').textContent=LOOKS[v]; clearPv(); queueSave(); });
 function fillSettings(){
   $$('[data-k]').forEach(el=>{const v=S.settings[el.dataset.k]; if(v===undefined) return; if(el.type==='checkbox') el.checked=!!v; else el.value=v;});
+  syncLook();
   $('#zv').textContent=(+S.settings.zoom).toFixed(2)+'×'; $('#sv').textContent=S.settings.caption_size; $('#yv').textContent=S.settings.caption_y+'%';
   $('#keystate').textContent=S.settings.has_key?'(kayıtlı anahtar var ✓)':'(anahtar yok — sorun değil)';
   $('#aistate').textContent=(S.ai&&S.ai.text)||'';
-  $('#outdirin').placeholder=S.settings.out_default||''; $('#outhint').textContent='Boş bırakırsan: '+(S.settings.out_default||'');
+  $('#outdirin').placeholder=S.settings.out_default||''; $('#datadir').textContent=S.settings.data_dir||''; $('#outhint').textContent='Boş bırakırsan: '+(S.settings.out_default||'');
   markGallery(); updSummaries();
 }
 function collect(){ const o={}; $$('[data-k]').forEach(el=>o[el.dataset.k]=el.type==='checkbox'?el.checked:el.value); const k=$('#gkey').value.trim(); if(k) o.gemini_key=k; return o; }
@@ -395,6 +404,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('.sty'); if(!b) return;
   const sel=document.querySelector('[data-k="caption_style"]'); sel.value=b.dataset.style; sel.dispatchEvent(new Event('input',{bubbles:true}));
 });
+$('#pickcookies').onclick=async()=>{ try{const r=await api('/api/pickcookies',{}); if(r.path){ document.querySelector('[data-k=yt_cookie_file]').value=r.path; queueSave(); }}catch(e){show(e.message,'err')} };
 $('#pickdir').onclick=async()=>{ try{const r=await api('/api/pickdir',{}); if(r.path){ $('#outdirin').value=r.path; queueSave(); }}catch(e){show(e.message,'err')} };
 $('#n2s').onclick=async()=>{
   try{ await api('/api/settings',collect()); const r=await api('/api/notes2settings',{});
@@ -673,7 +683,8 @@ function updSummaries(){
   const sty=((STYLES.find(x=>x[0]===st.caption_style)||[])[1]||'').replace(' · ',' ');
   set('s2sub', st.clip_count?`${st.clip_count} klip, ${st.min_len} ile ${st.max_len} sn arası, altyazı ${sty.toLowerCase()}`:'');
   const cl={uzak:'uzak',orta:'orta',yakin:'yakın'}[st.closeness]||'';
-  set('s3sub', st.closeness?`Yüz ${cl}, ${(+st.zoom||1).toFixed(2)}× yakınlaştırma, 60 fps`:'');
+  const lk=st.layout==='blur'?'Tam kare + blur':(st.allow_pad?'Kırpma + gerekirse blur':'Düz kırpma, blur yok');
+  set('s3sub', st.closeness?`${lk}, yüz ${cl}, ${(+st.zoom||1).toFixed(2)}× yakınlaştırma, 60 fps`:'');
   const cls=(p&&p.clips)||[]; const n=$$('.clip .inc:checked').length;
   set('s4sub', cls.length?`${cls.length} klip bulundu, ${n} tanesi seçili`:(p?(p.transcribed?'Klip seçimi için hazır':'Henüz analiz edilmedi'):'Önce bir video seç'));
   const o=(p&&p.outputs)||[]; const names=new Set(o.map(f=>f.clip_id).filter(x=>x!=null));

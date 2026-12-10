@@ -303,7 +303,7 @@ def plan_camera(samples, n, fps, W, H, face_frac, zoom=1.0, shift_x=0.0, shift_y
     ys = _pchip(tv[ky], ty_s[ky], t_out)
     xs, ys = np.clip(xs, xl, xh), np.clip(ys, yl, yh)
     if info is not None:
-        info.update(keys_x=len(kx), keys_y=len(ky), face_w=face_w)
+        info.update(keys_x=len(kx), keys_y=len(ky), face_w=face_w, face_ratio=face_w / cw, can_pad=can_pad)
     pad = bool(cw > W + 1 or ch > H + 1 or xs.min() < -1 or ys.min() < -1
                or (xs + cw).max() > W + 1 or (ys + ch).max() > H + 1)
     return xs, ys, cw, ch, ratio, pad
@@ -372,6 +372,9 @@ class CropPlan:
             k = max(self.info.get("keys_x", 0), self.info.get("keys_y", 0))
             self.note = ("Yüz sürekli ortada tutuldu" + (f" ({k} kamera anahtar karesi)" if k else "")
                          + ("; boşluklar bulanık dolgu ile dolduruldu." if pad else "."))
+            if not pad and not self.info.get("can_pad", True) and self.info.get("face_ratio", 0) > MAX_FACE:
+                self.note += (f" Yüz çekimde kameraya çok yakın (kadrajın %{int(self.info['face_ratio'] * 100)}'i); "
+                              "bulanıksız modda bundan uzağa gidilemez. İstersen ayarlardan bulanık dolguyu aç.")
 
     def vf(self):
         s = f"crop={self.cwid}:{self.chei}:{self.X0}:{self.Y0}"
@@ -474,7 +477,7 @@ def get_plan(proj, clip, settings, fps, progress=None, cancel=None):
     zoom = float(settings.get("zoom", 1.0))
     face_frac = CLOSENESS.get(settings.get("closeness", "orta"), CLOSENESS["orta"])
     sx, sy = float(settings.get("shift_x", 0.0) or 0.0), float(settings.get("shift_y", 0.0) or 0.0)
-    pad_ok = bool(settings.get("allow_pad", True))
+    pad_ok = bool(settings.get("allow_pad", False))
     key = (proj["id"], round(clip["start"], 2), round(clip["end"], 2), fps, round(zoom, 2), layout,
            face_frac, round(sx, 3), round(sy, 3), pad_ok)
     if key in _PLANS:

@@ -176,7 +176,7 @@ def _face(c, eff, out, scope):
         else:
             new = order[max(0, min(2, i + (steps if direction == "near" else -steps)))]
         out["closeness"] = new
-        if direction == "far":
+        if direction == "far" and scope != "settings":      # notes like "çok yakın olmasın" must NOT switch the blur on
             out["allow_pad"] = True
         ok = True
     # where the person sits in the frame
@@ -260,7 +260,7 @@ def parse_command(text, eff, scope="clip"):
         out["caption_y"] = max(30, min(90, out["caption_y"]))
     votes = out.pop("_votes", [])
     if len(set(votes)) > 1:                              # "uzak olsun ama çok da uzak olmasın" -> in between
-        out["closeness"], out["allow_pad"] = "orta", True
+        out["closeness"] = "orta"
     out["understood"] = matched
     out["unmatched"] = [] if scope == "settings" else unmatched   # notes are free text: not every line is a setting
     names = {"closeness": "yüz yakınlığı", "layout": "yerleşim", "allow_pad": "boşluk doldurma",

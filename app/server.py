@@ -123,6 +123,18 @@ def pick_file():
     return os.path.normpath(p) if p else ""
 
 
+def pick_cookies():
+    code = ("import tkinter as tk\nfrom tkinter import filedialog\n"
+            "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
+            "print(filedialog.askopenfilename(title='cookies.txt seç', filetypes=[('Metin', '*.txt'), ('Tümü', '*.*')]))\n")
+    r = media.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                  env=dict(os.environ, PYTHONUTF8="1"))
+    if r.returncode != 0:
+        raise RuntimeError("Dosya penceresi açılamadı. Dosya yolunu kutuya yapıştırın.")
+    p = r.stdout.decode("utf-8", "replace").strip()
+    return os.path.normpath(p) if p else ""
+
+
 def pick_dir():
     code = ("import tkinter as tk\nfrom tkinter import filedialog\n"
             "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
@@ -659,6 +671,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "summary": str(res.get("summary") or msg or "")})
             if p == "/api/pickdir":
                 return self._json({"path": pick_dir()})
+            if p == "/api/pickcookies":
+                return self._json({"path": pick_cookies()})
             if p == "/api/cancel":
                 return self._json({"ok": jobs.cancel(data.get("job", ""))})
             if p == "/api/reveal":

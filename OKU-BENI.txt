@@ -57,25 +57,40 @@ bilgisayarda saklanir (Windows'ta %APPDATA%\KlipAtolyesi\ayarlar.json).
 VARSAYILAN KALITE VE KADRAJ
 - Cikti her zaman 60 fps, yuksek kalite (CRF 16), 1080x1920. (Kaynak video 30 fps ise
   goruntu hareketi 30 fps'tir; kamera hareketi 60 fps akici olur.)
-- Yuz hicbir ayarda cok yakin olmaz (ust sinir var). Yuz genisligi kadrajin: Uzak ~%27,
+- KLIP GORUNUMU (v0.7.3): Kadraj ve notlar > "Klip gorunumu" uc secenek sunar:
+    1) Duz kirpma: blur yok (varsayilan). Ustte/altta bulanik bant olmaz, goruntu sadece kirpilir.
+       Yuz kameraya cok yakin cekildiyse kadrajda iri kalabilir (program klip kartinda uyarir).
+    2) Kirpma + gerekirse bulanik dolgu: yuz cok yakinsa ustte/altta bosluk acar ve bulanik doldurur.
+    3) Tam kare + bulanik arka plan: yatay goruntu ortada, ustu/alti bulanik.
+  Notlarindaki "yuzum cok yakin olmasin" gibi cumleler artik blur'u kendiliginden ACMAZ. Klipte
+  "Uzaklastir" dugmesine basarsan sadece o klip icin bulanik dolgu acilir (kartta yazar, sifirlanabilir).
+- Netlik: dikey kirpma, orijinal videonun bir kesitidir. 1080p videodan kirpma 4K videodan kirpmaya gore
+  biraz daha yumusak olur; program kaliteyi dusurmez (60 fps, CRF 16) ama olmayan detayi da uretemez.
+  Studio'dan indirdigin orijinal (en yuksek cozunurluk) dosyayi "Video sec" ile verirsen en net sonuc cikar.
+- Yuz sinirli yakinliktadir. Yuz genisligi kadrajin: Uzak ~%27,
   Orta ~%33 (onerilen), Yakin ~%41'i kadardir; ayar: Kadraj ve notlar > "Yuz kadrajda ne kadar yakin olsun?".
 - KAMERA ANAHTAR KARELERLE CALISIR (v0.7): Yuz saniyede 8 kez bulunur; program, video
   editorlerindeki gibi "anahtar kareler" (keyframe) koyar: yuz ortada kaldikca kamera sabit
   bekler, yuz kayinca iki anahtar kare arasinda yumusak (ease-in/ease-out) kayar. Yuz yatayda
   hep ortada, dikeyde kadrajin %40'inda durur (Shorts/TikTok/Reels'in ust ve alt arayuzunun disinda).
-  Yuz kaynak videonun kenarindaysa kadraj biraz disari tasabilir; tasan yer bulanik dolgu olur.
+  Bulanik dolgu seciliyse ve yuz kaynak videonun kenarindaysa kadraj biraz disari tasabilir; tasan yer bulanik dolgu olur.
 - Platform arayuzu (ust ~%15, alt ~%22) yuz ve altyazi icin bos birakilir.
 - Onizleme videosu bilerek kucuk ve dusuk kalitedir (hizli olsun diye); gercek klip degildir.
 
 YOUTUBE "BOT KONTROLU" HATASI
-YouTube bazen "bot degilsin" diye giris ister. Program bu durumda kendisi Firefox, Edge,
-Chrome, Brave sirasiyla bilgisayardaki tarayicinin YouTube oturumunu (cerezini) dener.
-- EN SAGLAM YOL: Firefox'ta YouTube'a giris yap, sonra programda linki tekrar dene.
-  (Chrome ve Edge cerezlerini Windows kilitledigi icin cogu zaman okunamaz.)
-- Ayarlar > "YouTube indirme" bolumunden tek bir tarayici secebilir, "Kapali" yapabilir ya da
-  bir cookies.txt dosyasi gosterebilirsin. Cerezler yalnizca YouTube'a baglanmak icin kullanilir,
-  hicbir yere kaydedilmez ya da gonderilmez.
-- En kesin yol (kendi videon icin): YouTube Studio'dan indir, "Video sec" ile ver.
+YouTube bazen "bot degilsin" diye giris ister. Program bu durumda sirayla bir cookies.txt
+dosyasini, sonra Chrome, Edge, Firefox, Brave tarayicilarinin YouTube oturumunu (cerezini) dener.
+- EN KESIN YOL (kendi videon icin): YouTube Studio'dan indir, "Video sec" ile ver.
+- Chrome kullaniyorsan ve link calissin istiyorsan (cookies.txt):
+  1) Chrome'da GIZLI PENCERE ac, YouTube'a giris yap.
+  2) Ayni sekmede youtube.com/robots.txt adresine git.
+  3) "Get cookies.txt LOCALLY" gibi bir eklentiyle cerezleri disa aktar, gizli pencereyi kapat.
+  4) Dosyayi Ayarlar > "YouTube indirme" bolumunden sec, ya da cookies.txt adiyla
+     %APPDATA%\KlipAtolyesi\veri klasorune koy (Ayarlar'da tam yolu yazar; Indirilenler
+     klasorundeki cookies.txt de bulunur).
+- Neden: Windows, Chrome ve Edge cerezlerini kilitliyor; program onlari dogrudan okuyamayabilir.
+  cookies.txt bunu asar. Cerezler yalnizca YouTube'a baglanmak icin kullanilir, hicbir yere
+  kaydedilmez ya da gonderilmez. Istemezsen Ayarlar'dan "Kapali" sec.
 
 GUNCELLEME
 - Yeni surum ZIP olarak geldiginde ZIP'i ESKI klasorun ustune cikar ("uzerine yaz").
@@ -91,7 +106,7 @@ NOTLAR
 - Altyazi stilleri: Kalin cerceveli (beyaz/sari), Minimal, Altin kucuk harf, Vurgulu, Kutulu, Sade.
   Stil secince boyut/yukseklik/kelime sayisi o stile gore ayarlanir; sonra elle degistirebilirsin.
 - Verilerin ve ayarlarin yeri: Windows'ta %APPDATA%\KlipAtolyesi. Program klasorunu silsen de kalir.
-- Yuz cok yakin gorunmesin diye kenarlarda bosluk acilirsa bosluk bulanik dolgu ile
-  doldurulur (yapay zeka ile yeni goruntu uretilmez).
+- Bulanik dolgu secildiyse bosluk bulanik dolgu ile doldurulur (yapay zeka ile yeni goruntu
+  uretilmez). Varsayilan olarak kapalidir.
 - Yuz algilama: OpenCV (Haar). Internet varsa daha saglam olan YuNet modeli
   ilk seferde indirilir.

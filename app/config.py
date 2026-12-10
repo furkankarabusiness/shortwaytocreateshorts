@@ -57,12 +57,16 @@ def _upgrade_settings():
     """One-time bumps so older saved choices do not keep the weaker speech model or the far-away framing."""
     try:
         data = read_json(SETTINGS_FILE, None)
-        if isinstance(data, dict) and data.get("_v", 0) < 4:
+        if isinstance(data, dict) and 4 <= data.get("_v", 0) < 5:       # v0.7.3: plain crop (no blur) is the default now
+            data["_v"] = 5
+            data["allow_pad"] = False
+            write_json(SETTINGS_FILE, data)
+        elif isinstance(data, dict) and data.get("_v", 0) < 4:
             v = data.get("_v", 0)
             if v < 2:
                 data["whisper_model"] = "large-v3-turbo"
-            data["_v"] = 4
-            data.update(fps=60, crf=16, closeness="orta", allow_pad=True, use_ai=True)
+            data["_v"] = 5
+            data.update(fps=60, crf=16, closeness="orta", allow_pad=False, use_ai=True)
             notes = str(data.get("notes", "")).strip()
             if v < 3 and "cümlem bitmeden" not in notes:       # keep the user's own notes, add the standing wishes
                 notes = (notes + "\n" + DEFAULT_NOTES).strip()
@@ -107,7 +111,7 @@ DEFAULTS = {
     "max_len": 60,
     "layout": "crop",              # crop | blur
     "closeness": "orta",           # uzak | orta | yakin : how big the face is in the vertical frame
-    "allow_pad": True,             # open space above/below/sides and fill it with a blurred background
+    "allow_pad": False,            # True: open space above/below/sides and fill it with a blurred background
     "zoom": 1.0,
     "notes": DEFAULT_NOTES,        # free-text notes: used when picking clips and when revising
     "use_ai": True,                # Gemini is optional; False = everything stays on this computer
@@ -153,6 +157,7 @@ def public_settings(s=None):
     s["has_key"] = bool(s.get("gemini_key"))
     s["gemini_key"] = ""
     s["out_default"] = str(OUT_DEFAULT)
+    s["data_dir"] = str(DATA)
     return s
 
 

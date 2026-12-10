@@ -1,5 +1,6 @@
 """Download a YouTube link (or any link yt-dlp understands) into the data folder."""
 import re
+from pathlib import Path
 
 from . import config, media
 from .common import Cancelled, safe_name
@@ -32,8 +33,9 @@ def _js_runtimes():
         return None
 
 
-BROWSERS = ("firefox", "edge", "chrome", "brave")      # Firefox first: Chrome/Edge cookies are locked on Windows
+BROWSERS = ("chrome", "edge", "firefox", "brave")      # tried quickly one by one; newer Chrome/Edge often lock their cookies
 _REMEMBER = {}                                          # the cookie source that worked last time
+COOKIE_NAMES = ("cookies.txt", "www.youtube.com_cookies.txt", "youtube.com_cookies.txt")
 
 
 def _is_bot(e):
@@ -41,14 +43,34 @@ def _is_bot(e):
     return "not a bot" in low or "sign in to confirm" in low
 
 
+def _found_cookie_files():
+    """cookies.txt the user exported (browser extension): in the app's data folder, or in Downloads by exact name."""
+    out = []
+    for d in (config.DATA, Path.home() / "Downloads"):
+        for n in COOKIE_NAMES:
+            f = d / n
+            try:
+                if f.is_file() and f.stat().st_size > 20:
+                    out.append(f)
+            except OSError:
+                pass
+    out.sort(key=lambda f: f.stat().st_mtime, reverse=True)      # newest export first
+    return out
+
+
 def _cookie_candidates(settings):
     """Where to take YouTube sign-in cookies from after a bot check: [(label, yt-dlp options)]."""
     s = settings or {}
     mode = str(s.get("yt_cookies") or "auto")
-    out = []
+    if mode == "off":
+        return []
+    out, seen = [], set()
     f = str(s.get("yt_cookie_file") or "").strip().strip('"')
-    if f and mode != "off":
-        out.append(("cookies.txt", {"cookiefile": f}))
+    files = ([Path(f)] if f else []) + _found_cookie_files()
+    for x in files:
+        if str(x) not in seen:
+            seen.add(str(x))
+            out.append(("cookies.txt", {"cookiefile": str(x)}))
     if mode == "auto":
         out += [(b.capitalize(), {"cookiesfrombrowser": (b,)}) for b in BROWSERS]
     elif mode in BROWSERS:
@@ -60,10 +82,10 @@ def _friendly_bot(tried, off):
     if off:
         return ("YouTube bot kontrolü istedi. Ayarlar > YouTube indirme bölümünden çerez seçeneğini "
                 "“Otomatik” yapıp tekrar dene. Olmazsa videoyu YouTube Studio'dan indirip “Video seç” ile ver.")
-    return ("YouTube bot kontrolü istedi ve tarayıcı çerezleri de işe yaramadı"
+    return ("YouTube bot kontrolü istedi; tarayıcı çerezleri okunamadı"
             + (f" (denenen: {', '.join(tried)})" if tried else "")
-            + ". Firefox'ta YouTube'a giriş yapıp tekrar dene (Chrome ve Edge çerezlerini Windows kilitliyor). "
-              "Olmazsa videoyu YouTube Studio'dan indirip “Video seç” ile ver.")
+            + ". En kolayı: videoyu YouTube Studio'dan indirip “Video seç” ile ver. Ya da Ayarlar > YouTube "
+              "indirme bölümündeki adımlarla bir cookies.txt dosyası ver.")
 
 
 def _extract(yt_dlp, url, base, settings, progress):

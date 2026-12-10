@@ -1,0 +1,8 @@
+# kisisel veriler ve ortam: GitHub'a gitmez
+veri/
+Klipler/
+ayarlar.json
+.venv/
+__pycache__/
+*.pyc
+*.yeni

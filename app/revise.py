@@ -30,7 +30,7 @@ def _num(v, default=0.0):
 def describe_state(clip, eff, text):
     sx, sy = _num(eff.get("shift_x")), _num(eff.get("shift_y"))
     return (f"Yüz yakınlığı: {eff.get('closeness', 'orta')}; yerleşim: {eff.get('layout', 'crop')}; "
-            f"boşluk doldurma: {'açık' if eff.get('allow_pad', True) else 'kapalı'}; "
+            f"boşluk doldurma: {'açık' if eff.get('allow_pad', False) else 'kapalı'}; "
             f"kişi konumu: yatay {-sx:+.2f}, dikey {-sy:+.2f}\n"
             f"Altyazı: stil {eff.get('caption_style')}, boyut {eff.get('caption_size')}, "
             f"yükseklik %{eff.get('caption_y')}, satırda {eff.get('caption_words')} kelime\n"
@@ -53,9 +53,11 @@ def apply_quick(clip, eff, action):
         if j == i:
             return ""
         ov["closeness"] = CLOSE_ORDER[j]
-        if action == "uzaklastir":
+        extra = ""
+        if action == "uzaklastir" and not eff.get("allow_pad", False):
             ov["allow_pad"] = True
-        return f"Yüz yakınlığı: {CLOSE_TR[CLOSE_ORDER[j]]}"
+            extra = " (daha uzağı için bu klibe bulanık dolgu açıldı)"
+        return f"Yüz yakınlığı: {CLOSE_TR[CLOSE_ORDER[j]]}{extra}"
     if action in ("sola", "saga"):
         v = _clamp(_num(eff.get("shift_x")) + (0.08 if action == "sola" else -0.08), -0.35, 0.35)
         ov["shift_x"] = round(v, 3)
@@ -100,7 +102,7 @@ def apply_interp(clip, eff, res, duration, text_fn):
     if lay in ("crop", "blur") and lay != eff.get("layout"):
         ov["layout"] = lay
         done.append("Yerleşim: " + ("tam kare + bulanık arka plan" if lay == "blur" else "yüzü takip eden kadraj"))
-    if isinstance(res.get("allow_pad"), bool) and res["allow_pad"] != eff.get("allow_pad", True):
+    if isinstance(res.get("allow_pad"), bool) and res["allow_pad"] != eff.get("allow_pad", False):
         ov["allow_pad"] = res["allow_pad"]
         done.append("Boşluk doldurma: " + ("açık" if res["allow_pad"] else "kapalı"))
     if res.get("move_x") is not None:
