@@ -322,6 +322,11 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
       <div class="row"><button id="reveal">Klasörü aç</button><span class="muted" id="outdir"></span></div>
       <div class="note" style="margin:10px 0 0">Beğenmediğin videoları işaretle, aşağıya ne değişsin yaz, “Revize et”e bas. Sadece o klipler yeniden yapılır; diğerleri aynı kalır. Silmek için işaretleyip “Seçilenleri sil”e bas.</div>
       <div class="outs" id="outs"></div>
+      <div class="row" style="margin-top:14px"><b>Yükleme planı</b>
+        <select id="planpd"><option value="1">günde 1</option><option value="2">günde 2</option><option value="3">günde 3</option></select>
+        <button id="planbtn">Planı oluştur</button><span class="muted" id="planinfo"></span></div>
+      <div class="note" style="margin:6px 0">Farklı videolardan klipleri karışık sıraya dizer; hepsini aynı gün yüklemeni önler.</div>
+      <textarea id="planout" rows="8" style="display:none"></textarea>
       <div class="rvpanel" id="rvpanel">
         <div class="row" style="margin-bottom:6px"><b>Revize</b> <span class="muted" id="rvcount"></span> <a href="#" id="rvall" class="muted">hepsini seç</a> <button id="rvdel" class="danger" style="margin-left:auto">Seçilenleri sil</button></div>
         <div class="row" id="tags" style="gap:7px;margin:8px 0 12px"></div>
@@ -511,6 +516,10 @@ function clipHTML(c,i){
        <button class="srcbtn">▶ Orijinali izle</button></div>
      <div class="muted" style="margin:2px 0 10px">${esc(c.reason||'')}</div>
      <div class="ovwrap">${ovNote(c)}</div>
+     <label>YouTube açıklaması (rahat, doğal tut)</label>
+     <textarea class="desc" rows="2">${esc(c.description||'')}</textarea>
+     ${c.hook?`<div class="muted" style="margin:4px 0">Ekranda giriş yazısı önerisi: <b>${esc(c.hook)}</b></div>`:''}
+     ${c.cover_at!=null?`<div class="muted" style="margin:4px 0">Kapak karesi önerisi: videodaki ${c.cover_at} sn</div>`:''}
      <label>Altyazı metni (hataları burada düzelt)</label>
      <textarea class="txt" rows="4">${esc(c.text_override||c.text)}</textarea>
      <div class="srcwrap"></div>
@@ -535,7 +544,7 @@ function updDur(el){ const a=+el.querySelector('.st').value,b=+el.querySelector(
 function updToggleAll(){ const all=$$('.clip'); const b=$('#toggleall'); if(b) b.textContent=all.length&&all.every(c=>c.open)?'Hepsini kapat':'Hepsini aç'; }
 function readClip(el){
   const text=el.querySelector('.txt').value.trim(); const base=el.dataset.text.trim();
-  return {id:+el.dataset.id,start:+el.querySelector('.st').value,end:+el.querySelector('.en').value,title:el.querySelector('.ttl').value,
+  return {id:+el.dataset.id,start:+el.querySelector('.st').value,end:+el.querySelector('.en').value,title:el.querySelector('.ttl').value,description:el.querySelector('.desc').value,
           include:el.querySelector('.inc').checked,text_override:text&&text!==base?text:null};
 }
 function updBottom(){
@@ -668,6 +677,12 @@ $('#brapply').onclick=async()=>{
   try{ const t=$('#brans').value.trim(); if(!t) throw new Error('Önce Claude\'un cevabını kutuya yapıştır.');
     const r=await api('/api/claude/apply',{text:t}); await refresh(); $('#brans').value=''; S.pv={}; renderClips();
     show(r.notice,'ok'); $('#clips').scrollIntoView({behavior:'smooth'});
+  }catch(e){show(e.message,'err')}
+};
+$('#planbtn').onclick=async()=>{
+  try{ const r=await api('/api/plan',{per_day:+$('#planpd').value}); const t=$('#planout');
+    t.value=r.text; t.style.display='block';
+    $('#planinfo').textContent=r.count?(r.count+' klip planlandı'+(r.file?' · dosya: '+r.file:'')):'';
   }catch(e){show(e.message,'err')}
 };
 $('#reveal').onclick=()=>api('/api/reveal',{}).catch(e=>show(e.message,'err'));

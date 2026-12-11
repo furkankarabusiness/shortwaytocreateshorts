@@ -23,7 +23,8 @@ def make_prompt(proj, settings):
         f"\n\nÖNEMLİ — CEVAP BİÇİMİ ({MARK}):\n"
         "Cevabını SADECE aşağıdaki biçimde tek bir JSON olarak ver. JSON dışında açıklama yazma "
         "(JSON'u kod bloğu içinde verebilirsin):\n"
-        '{"clips":[{"start":83.4,"end":131.0,"title":"...","reason":"...","score":8}],'
+        '{"clips":[{"start":83.4,"end":131.0,"title":"...","description":"...","hook":"","cover_at":90.2,'
+        '"reason":"...","score":8}],'
         '"text_fixes":[{"wrong":"kabar hale","right":"Hale Cabbar"}]}\n'
         "- clips: en fazla " + str(n) + " klip; start/end saniye cinsinden olsun.\n"
         "- Her klip bir cümlenin başında başlasın ve bir cümlenin sonunda bitsin (cümleyi yarıda kesme).\n"
