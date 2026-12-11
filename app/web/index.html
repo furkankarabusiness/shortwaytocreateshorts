@@ -248,6 +248,7 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
         <div class="help"><b>Gemini şart değil.</b> Program anahtarsız ve sınırsız çalışır: klipleri kendi seçer, yanlış duyulan isimleri “özel isimler” listenden düzeltir, “Revize” komutlarını kendi anlar. Gemini anahtarı girersen sadece ekstra zekâ ekler; hakkı dolarsa, anahtar bozulursa ya da model kalkarsa program sessizce ücretsiz yönteme döner, hata göstermez. Daha akıllı klip seçimi için <b>“Claude ile klip seç”</b> bölümü (Klipler) ücretsiz ve sınırsızdır. Ücretsiz anahtar: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</div>
         <div class="grid">
           <div style="grid-column:1/-1"><label>Gemini API anahtarı <span id="keystate" class="muted"></span></label><input type="password" id="gkey" placeholder="AIza... (boş bırakırsan kayıtlı anahtar korunur)" autocomplete="off"><div class="note" id="aistate"></div></div>
+          <div style="grid-column:1/-1"><label class="check"><input type="checkbox" data-k="auto_clear_old"> <span>Yeni video açınca önceki videonun kliplerini araçtan temizle (bilgisayardaki dosyalar silinmez)</span></label></div>
           <div style="grid-column:1/-1"><label class="check"><input type="checkbox" data-k="use_ai"> <span>Anahtar varsa Gemini'yi ekstra yardımcı olarak kullan (kapatırsan tamamen yerel çalışır)</span></label></div>
           <div style="grid-column:1/-1"><label class="check"><input type="checkbox" data-k="ai_fix_text"> <span>Analizden sonra altyazıdaki yanlış duyulmuş kelimeleri Gemini de kontrol etsin (ekstra; yerel düzeltme zaten açık)</span></label></div>
           <div style="grid-column:1/-1"><label>Videoda geçen özel isimler / markalar (virgülle ayır). Yazıya dökerken ve yanlış duyulan isimleri otomatik düzeltirken kullanılır.</label><input type="text" data-k="hints" placeholder="Hale Cabbar, Gökalaf, Furkan"></div>
@@ -328,7 +329,7 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
       <div class="note" style="margin:6px 0">Farklı videolardan klipleri karışık sıraya dizer; hepsini aynı gün yüklemeni önler.</div>
       <textarea id="planout" rows="8" style="display:none"></textarea>
       <div class="rvpanel" id="rvpanel">
-        <div class="row" style="margin-bottom:6px"><b>Revize</b> <span class="muted" id="rvcount"></span> <a href="#" id="rvall" class="muted">hepsini seç</a> <button id="rvdel" class="danger" style="margin-left:auto">Seçilenleri sil</button></div>
+        <div class="row" style="margin-bottom:6px"><b>Revize</b> <span class="muted" id="rvcount"></span> <a href="#" id="rvall" class="muted">hepsini seç</a> <button id="rvdel" class="danger" style="margin-left:auto" title="Sadece bu araçtaki listeden kaldırır. Bilgisayarındaki dosyalar silinmez.">Seçilenleri araçtan sil</button></div>
         <div class="row" id="tags" style="gap:7px;margin:8px 0 12px"></div>
         <label>Ya da kendi cümlenle yaz (ücretsiz, anahtar gerekmez)</label>
         <textarea id="rvcmd" rows="3" placeholder="Örn: Yüzüm çok yakın, biraz uzaklaştır. Altyazıdaki “kabar hale” yazısını “Hale Cabbar” yap. Başlangıcı 2 saniye erken al."></textarea>
@@ -436,11 +437,13 @@ async function openPath(path){
     show('');
     if(isUrl(path)){
       const r=await api('/api/download',{url:path});
-      watch(r.job,j=>{ if(j.result&&j.result.project){ S.pv={}; setProject(j.result.project); S.sv++; buildGallery();
-        $('#info').insertAdjacentHTML('beforeend',' · <span style="color:var(--ok)">YouTube\'dan indirildi</span>'); } });
+      watch(r.job,j=>{ if(j.result&&j.result.project){ S.pv={}; S.rv.clear(); setProject(j.result.project); S.sv++; buildGallery();
+        $('#info').insertAdjacentHTML('beforeend',' · <span style="color:var(--ok)">YouTube\'dan indirildi</span>');
+        if(j.result.cleared) show(`Önceki videonun ${j.result.cleared} klibi araçtan temizlendi. Dosyalar klasöründe duruyor.`,'ok'); } });
       return;
     }
-    const r=await api('/api/open',{path}); S.pv={}; setProject(r.project); S.sv++; buildGallery();
+    const r=await api('/api/open',{path}); S.pv={}; S.rv.clear(); setProject(r.project); S.sv++; buildGallery();
+    if(r.cleared) show(`Önceki videonun ${r.cleared} klibi araçtan temizlendi. Dosyalar klasöründe duruyor.`,'ok');
   }catch(e){show(e.message,'err')}
 }
 $('#pick').onclick=async()=>{ try{const r=await api('/api/pick',{}); if(r.path) await openPath(r.path);}catch(e){show(e.message,'err')} };
@@ -638,13 +641,13 @@ document.addEventListener('change',e=>{
 });
 $('#rvdel').onclick=async()=>{
   try{
-    if(!S.rv.size) throw new Error('Önce silinecek videoları işaretle.');
+    if(!S.rv.size) throw new Error('Önce araçtan kaldıracağın videoları işaretle.');
     const n=S.rv.size;
-    if(!confirm(`${n} videonun bütün sürümleri bilgisayarından silinecek. Bu geri alınamaz. Devam edilsin mi?`)) return;
+    if(!confirm(`${n} klibin videoları bu araçtaki listeden kaldırılacak.\nBilgisayarındaki dosyalar SİLİNMEZ, klasöründe durur. Devam edilsin mi?`)) return;
     $$('#outs video').forEach(v=>{ v.pause(); v.removeAttribute('src'); v.load(); });
-    const r=await api('/api/deleteouts',{clip_ids:[...S.rv]});
+    const r=await api('/api/removeouts',{clip_ids:[...S.rv]});
     S.rv.clear(); await refresh();
-    show(r.failed&&r.failed.length?`${r.deleted} dosya silindi, ${r.failed.length} dosya silinemedi (başka bir programda açık olabilir): ${r.failed.join(', ')}`:`${n} video silindi (${r.deleted} dosya).`, r.failed&&r.failed.length?'err':'ok');
+    show(`${n} klibin videosu araçtan kaldırıldı (${r.removed} sürüm). Dosyalar klasöründe duruyor.`,'ok');
   }catch(e){ show(e.message,'err'); await refresh(); }
 };
 $('#rvall').onclick=e=>{ e.preventDefault(); const ids=$$('.ocard[data-cid]:not([data-cid=""])').map(c=>+c.dataset.cid); const all=ids.every(i=>S.rv.has(i)); ids.forEach(i=>all?S.rv.delete(i):S.rv.add(i)); renderOuts(); };

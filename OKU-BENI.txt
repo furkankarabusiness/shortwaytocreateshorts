@@ -55,6 +55,14 @@ v0.8 - KESFET ODAKLI KLIP SECIMI
 - "Hazir klipler" > "Yukleme plani": farkli videolardan klipleri karisik siraya dizer, gunde 1-3 yukleme saati verir
   ve yukleme-plani.txt dosyasini cikti klasorune yazar.
 
+v0.8.2 - SILME VE TEMIZLEME (DOSYALARA DOKUNMAZ)
+- "Hazir klipler" > "Secilenleri aractan sil": sadece bu aracin listesinden kaldirir.
+  Bilgisayarindaki video dosyalari SILINMEZ, klasorunde durur. (v0.7.4'te dosyayi da siliyordu; duzeltildi.)
+- Yeni bir video/link acinca, onceki videonun klipleri aractan otomatik temizlenir (dosyalar klasorde kalir,
+  yazi dokumu kayitli oldugu icin ayni videoyu tekrar acarsan yeniden yazdirmak gerekmez).
+  Kapatmak icin: Ayarlar > "Yeni video acinca onceki videonun kliplerini aractan temizle".
+- Klipleri yeniden olusturunca klasorde zaten duran bir dosyanin ustune yazilmaz; yeni surum numarasi verilir.
+
 GEMINI (tamamen istege bagli bonus)
 Anahtar girersen Gemini ekstra yardim eder. Hakki dolarsa, anahtar bozulursa ya da
 model kaldirilirsa program sessizce ucretsiz yerel yonteme doner; hata gostermez.

@@ -112,6 +112,7 @@ DEFAULTS = {
     "layout": "crop",              # crop | blur
     "closeness": "orta",           # uzak | orta | yakin : how big the face is in the vertical frame
     "allow_pad": False,            # True: open space above/below/sides and fill it with a blurred background
+    "auto_clear_old": True,        # opening another video clears the previous video's clips from the tool (files stay on disk)
     "zoom": 1.0,
     "notes": DEFAULT_NOTES,        # free-text notes: used when picking clips and when revising
     "use_ai": True,                # Gemini is optional; False = everything stays on this computer

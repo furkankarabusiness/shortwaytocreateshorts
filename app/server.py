@@ -20,7 +20,7 @@ LOCK = threading.RLock()
 
 INT_KEYS = {"clip_count": (1, 20), "min_len": (5, 170), "max_len": (10, 180), "fps": (24, 60),
             "crf": (10, 28), "caption_words": (1, 6), "caption_size": (40, 160), "caption_y": (30, 90)}
-BOOL_KEYS = {"allow_pad", "ai_fix_text", "use_ai"}
+BOOL_KEYS = {"allow_pad", "ai_fix_text", "use_ai", "auto_clear_old"}
 CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo"}, "language": {"tr", "en", "auto"},
            "layout": {"crop", "blur"}, "yt_cookies": {"auto", "off", "firefox", "edge", "chrome", "brave"}, "closeness": {"uzak", "orta", "yakin"}, "caption_style": {"vurgulu", "sade", "kutulu", "kalin", "kalin_sari", "minimal", "altin", "kapali"}}
 
@@ -66,18 +66,19 @@ def _out_dir(proj, settings=None):
 def _outputs(proj):
     """Finished files: those made for a clip (with their versions) first, then any other mp4 in the folder."""
     d = _out_dir(proj)
+    hidden = set(proj.get("hidden_outs") or [])      # removed from the tool by the user; the files stay on disk
     res, seen = [], set()
     for c in proj["clips"]:
         for v in c.get("versions") or []:
             p = d / v["file"]
-            if p.is_file():
+            if p.is_file() and v["file"] not in hidden:
                 seen.add(v["file"])
                 res.append({"name": v["file"], "size": p.stat().st_size, "url": "/media/out/" + urlquote(v["file"]),
                             "clip_id": c["id"], "ver": v.get("ver", 1), "note": v.get("note", ""),
                             "title": c.get("title", "")})
     if d.is_dir():
         for p in sorted(d.glob("*.mp4")):
-            if p.name not in seen:
+            if p.name not in seen and p.name not in hidden:
                 res.append({"name": p.name, "size": p.stat().st_size, "url": "/media/out/" + urlquote(p.name),
                             "clip_id": None, "ver": 1, "note": "", "title": p.stem})
     return res
@@ -195,9 +196,8 @@ def do_download(job, url):
     path = ytdl.download(url, job.update, job.cancelled, config.load_settings())
     job.update("Video açılıyor...", 0.99)
     proj = project.open_project(str(path))
-    with LOCK:
-        STATE["project"] = proj
-    job.result = {"project": project_json(proj)}
+    cleared = switch_project(proj)
+    job.result = {"project": project_json(proj), "cleared": cleared}
 
 
 def do_update(job):
@@ -221,6 +221,9 @@ def _render_version(job, proj, c, settings, out_dir, note, prog):
     words = project.clip_words(proj, c, eff)
     ver = _next_ver(c)
     name = _clip_file(proj, c, ver)
+    while (out_dir / name).exists():                 # a file kept on disk (even if removed from the list) is never overwritten
+        ver += 1
+        name = _clip_file(proj, c, ver)
     render.render_clip(proj, c, eff, words, out_dir / name, prog, job.cancelled)
     with LOCK:
         c.setdefault("versions", []).append({"file": name, "ver": ver, "note": note[:300]})
@@ -266,27 +269,50 @@ def _understand(settings, cmd, clip, eff, text, scope="clip"):
     return None, "Bu komutu anlayamadım. " + localai.EXAMPLES, False
 
 
-def delete_outputs(proj, ids):
-    """Delete the finished videos (every version) of the given clips. Only files this project made are touched."""
-    d = _out_dir(proj)
-    deleted, failed = 0, []
+def remove_outputs(proj, ids):
+    """Take the finished videos of the given clips off the tool's list. NOTHING is deleted from the computer:
+    the files stay in the output folder; they are only hidden here so they do not come back as 'other videos'."""
+    removed = 0
     with LOCK:
+        hidden = list(proj.get("hidden_outs") or [])
         for c in proj["clips"]:
             if c["id"] not in ids:
                 continue
-            keep = []
             for v in c.get("versions") or []:
-                f = d / os.path.basename(str(v.get("file", "")))
-                try:
-                    if f.is_file():
-                        f.unlink()
-                        deleted += 1
-                except OSError:
-                    failed.append(f.name)
-                    keep.append(v)                      # still there (open in a player?): keep it listed
-            c["versions"] = keep
+                name = os.path.basename(str(v.get("file", "")))
+                if name:
+                    removed += 1
+                    if name not in hidden:
+                        hidden.append(name)
+            c["versions"] = []
+        proj["hidden_outs"] = hidden
         project.save(proj)
-    return {"deleted": deleted, "failed": failed}
+    return {"removed": removed}
+
+
+def clear_project(proj):
+    """Empty a finished project inside the tool (clips, versions, list of ready videos). Files on disk are not touched;
+    the transcript stays so the same video does not need transcribing again."""
+    with LOCK:
+        names = [o["name"] for o in _outputs(proj)]
+        hidden = list(proj.get("hidden_outs") or [])
+        hidden += [n for n in names if n not in hidden]
+        n = len(proj.get("clips") or [])
+        proj["hidden_outs"] = hidden
+        proj["clips"] = []
+        project.save(proj)
+    return n
+
+
+def switch_project(new, settings=None, allow_clear=True):
+    """Make `new` the open project. If another video was open, its clips are cleared from the tool (setting auto_clear_old)."""
+    settings = settings or config.load_settings()
+    with LOCK:
+        old = STATE["project"]
+        STATE["project"] = new
+    if old and old["id"] != new["id"] and allow_clear and settings.get("auto_clear_old", True):
+        return clear_project(old)
+    return 0
 
 
 def do_revise(job, proj, settings, items):
@@ -577,9 +603,8 @@ class Handler(BaseHTTPRequestHandler):
                 if ytdl.looks_like_url(data.get("path", "")):
                     raise ValueError("Bu bir internet bağlantısı; indirme için 'Aç / İndir' düğmesini kullan.")
                 proj = project.open_project(data.get("path", ""))
-                with LOCK:
-                    STATE["project"] = proj
-                return self._json({"project": project_json(proj)})
+                cleared = switch_project(proj, allow_clear=not jobs.running())
+                return self._json({"project": project_json(proj), "cleared": cleared})
             if p == "/api/analyze":
                 proj = _need_project()
                 settings = config.load_settings()
@@ -646,7 +671,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Önce revize edilecek klibi seç ve bir komut yaz ya da düğmelerden birine bas.")
                 job = jobs.start("revise", lambda j: do_revise(j, proj, settings, items))
                 return self._json({"job": job.id})
-            if p == "/api/deleteouts":
+            if p in ("/api/removeouts", "/api/deleteouts"):      # old name kept; it never deletes files either
                 proj = _need_project()
                 ids = set()
                 for i in data.get("clip_ids", []):
@@ -655,10 +680,10 @@ class Handler(BaseHTTPRequestHandler):
                     except (TypeError, ValueError):
                         pass
                 if not ids:
-                    raise ValueError("Önce silinecek videoları işaretle.")
+                    raise ValueError("Önce listeden kaldıracağın videoları işaretle.")
                 if jobs.running():
                     raise ValueError("Şu an bir işlem sürüyor. Bitince tekrar dene.")
-                return self._json(delete_outputs(proj, ids))
+                return self._json(remove_outputs(proj, ids))
             if p == "/api/previewvideo":
                 proj = _need_project()
                 settings = config.load_settings()
