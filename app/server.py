@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import __version__, bridge, captions, clips as clips_mod, config, gemini, jobs, localai, media, project, render, revise, transcribe, updater, ytdl
+from . import __version__, bridge, captions, clips as clips_mod, config, gemini, jobs, localai, media, plan, project, render, revise, transcribe, updater, ytdl
 from .common import Cancelled, clean_path, safe_name
 
 STATE = {"project": None, "port": 8765}
@@ -561,6 +561,8 @@ class Handler(BaseHTTPRequestHandler):
                         c["start"] = round(max(0.0, float(n.get("start", c["start"]))), 2)
                         c["end"] = round(min(proj["duration"], float(n.get("end", c["end"]))), 2)
                         c["title"] = str(n.get("title", c["title"]))[:80]
+                        if "description" in n:
+                            c["description"] = str(n.get("description") or "")[:500]
                         c["include"] = bool(n.get("include", True))
                         ov = n.get("text_override")
                         c["text_override"] = ov.strip() if isinstance(ov, str) and ov.strip() else None
@@ -623,6 +625,18 @@ class Handler(BaseHTTPRequestHandler):
                             c["ov"] = {}
                     project.save(proj)
                 return self._json({"project": project_json(proj)})
+            if p == "/api/plan":
+                settings = config.load_settings()
+                per_day = max(1, min(3, int(data.get("per_day") or 1)))
+                rows = plan.build(settings, per_day)
+                text = plan.as_text(rows, per_day)
+                saved = ""
+                if rows and STATE["project"]:
+                    d = _out_dir(STATE["project"], settings)
+                    d.mkdir(parents=True, exist_ok=True)
+                    (d.parent / "yukleme-plani.txt").write_text(text, encoding="utf-8")
+                    saved = str(d.parent / "yukleme-plani.txt")
+                return self._json({"text": text, "count": len(rows), "file": saved})
             if p == "/api/claude/prompt":
                 proj = _need_project()
                 return self._json({"prompt": bridge.make_prompt(proj, config.load_settings())})

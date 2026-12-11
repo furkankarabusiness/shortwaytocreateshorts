@@ -21,6 +21,9 @@ SCHEMA = {
                     "title": {"type": "STRING"},
                     "reason": {"type": "STRING"},
                     "score": {"type": "INTEGER"},
+                    "hook": {"type": "STRING"},
+                    "description": {"type": "STRING"},
+                    "cover_at": {"type": "NUMBER"},
                 },
                 "required": ["start", "end", "title", "score"],
             },
@@ -43,15 +46,27 @@ def build_prompt(transcript, duration, n, min_len, max_len, notes=""):
         "zaman damgalı transkripti var.\n"
         f"Görev: Bu videodan tek başına izlenebilen ve izleyiciyi tutacak EN İYİ {n} klibi seç.\n\n"
         "Kurallar:\n"
-        f"- Her klip {min_len}-{max_len} saniye uzunluğunda olsun.\n"
-        "- Klip ilk 2-3 saniyede merak uyandıran, komik, duygusal ya da şaşırtıcı bir şeyle başlasın.\n"
+        f"- Her klip {min_len}-{max_len} saniye uzunluğunda olsun; kısa ve tek fikirli olanı tercih et.\n"
+        "- İLK 2 SANİYE HOOK: Klibin ilk cümlesi tek başına merak uyandırsın (çelişki, soru, itiraf, komik ya da "
+        "şaşırtıcı bir cümle). En güçlü cümle klibin ortasındaysa klibi ORADA başlat; selamlama, 'şey', 'yani', "
+        "'neyse' gibi ısınma konuşmalarıyla başlama.\n"
+        "- TEK BAŞINA ANLAŞILIR: Klibi hiçbir şey bilmeden izleyen biri neden bahsedildiğini ilk 3 saniyede anlamalı. "
+        "'Bunu', 'şunu', 'o' gibi neyin kastedildiği klibin dışında kalan cümlelerle başlama. Bağlam gerekiyorsa "
+        "hook alanına 2-5 kelimelik kısa bir giriş yaz.\n"
+        "- PAYOFF: Klip bir sonuca/espriye/duygusal ana varsın ve orada bitsin; açıkta kalan cümleyle bitirme.\n"
         "- ÇOK ÖNEMLİ: Klip bir cümlenin BAŞINDA başlasın ve anlamlı bir cümlenin SONUNDA bitsin. "
         "Konuşmacının cümlesi bitmeden klibi asla bitirme; cümleyi yarıda kesme.\n"
-        "- Samimi, içten, komik ve en iyi anları öncelikle seç.\n"
+        "- Samimi, içten, komik ve en iyi anları öncelikle seç. Konular birbirinden çok uzaklaşmasın; "
+        "videodaki ana konuya yakın olanları öne al.\n"
         "- Selamlama/tanıtım girişlerini, reklam-sponsor bölümlerini ve boş sohbeti seçme.\n"
         "- Klipler birbiriyle çakışmasın.\n"
         "- start ve end değerleri, transkriptteki saniyelere göre olsun (örn. 83.4).\n"
-        "- title: Türkçe, merak uyandıran Shorts başlığı, en fazla 60 karakter, emoji yok.\n"
+        "- title: Türkçe, DOĞAL ve samimi bir vlog başlığı (MrBeast tarzı bağırma yok): tamamı büyük harf OLMASIN, "
+        "clickbait ünlemleri olmasın, en fazla 60 karakter, emoji yok. İçinde konuyu anlatan bir anahtar kelime olsun. "
+        "Örnek ton: 'annemin harçlık taktiği hâlâ işe yarıyor'.\n"
+        "- description: 1-2 cümlelik rahat, doğal Türkçe açıklama (satış dili yok) + en fazla 3 ilgili hashtag.\n"
+        "- hook: klibin ilk cümlesi bağlamsızsa ekranda 2-5 saniye görünecek kısa giriş yazısı; gerek yoksa boş bırak.\n"
+        "- cover_at: kapak için en iyi kareyi gösteren, videodaki saniye (yüz net, ifade güçlü, göz açık).\n"
         "- reason: Bu bölümün neden iyi olduğunu anlatan tek Türkçe cümle.\n"
         "- score: 1-10 arası viral potansiyel puanı.\n\n"
         + (f"Videoyu çekenin notları (klip seçerken bunlara uy):\n{notes.strip()[:1500]}\n\n" if (notes or "").strip() else "")
@@ -138,6 +153,8 @@ HOOKS = ["inanilmaz", "sok", " sir ", "asla", "ilk kez", "kimse", "bilmiyor", "d
          # komik / samimi anlar
          "haha", "ahaha", "saka", "gulduk", "komik", "valla", "yemin", "kanka", "abi ", "ayy", "of ya", "ya da",
          "utandim", "mahcup", "inan ", "itiraf", "cok guzel", "bayildim", "sevdim", "ozledim", "aglad"]
+WEAK_OPEN = {"bu", "bunu", "bunun", "su", "sunu", "o", "onu", "yani", "ama", "cunku", "ve", "iste", "sey", "peki",
+             "neyse", "tamam", "evet", "sonra", "ondan", "boyle", "ki", "da", "de"}
 INTRO = ["merhaba", "selam", "hos geldin", "abone", "begen", "yorum", "kanal", "videomuza", "gorusuruz", "goruselim",
          "izledigin icin", "tesekkur", "sagolun", "bildirim", "iyi seyirler"]
 
@@ -196,6 +213,9 @@ def heuristic(transcript, duration, n, min_len, max_len, wav):
             + (_count(fold(chunk[1]["text"]), INTRO) if len(chunk) > 1 else 0)
         lead = 0.5 if ("?" in chunk[0]["text"] or _count(fold(chunk[0]["text"]), HOOKS)) else 0.0
         early = 0.5 if s["start"] < 8 else 0.0
+        first = (fold(chunk[0]["text"]).split() or [""])[0].strip(".,!?…\"'")
+        if first in WEAK_OPEN:                      # starts mid-thought: viewer lacks context in the first seconds
+            early += 1.5
         rows.append({"s": s["start"], "e": segs[j]["end"], "dens": nw / d, "q": q, "hook": hook, "en": en,
                      "pen": min(1.5, 0.6 * edge) + early, "lead": lead, "chunk": chunk})
     if not rows:
@@ -246,9 +266,19 @@ def build_clips(items, words, duration, min_len, max_len, n):
             score = int(float(it.get("score", 5) or 5))
         except (TypeError, ValueError):
             score = 5
+        cover = None
+        try:
+            cv = float(it.get("cover_at"))
+            if sn[0] <= cv <= sn[1]:
+                cover = round(cv, 2)
+        except (TypeError, ValueError):
+            pass
         clips.append({
             "start": sn[0], "end": sn[1],
             "title": str(it.get("title") or "Klip")[:80],
+            "description": str(it.get("description") or "").strip()[:500],
+            "hook": str(it.get("hook") or "").strip()[:80],
+            "cover_at": cover,
             "reason": str(it.get("reason") or ""),
             "score": max(1, min(10, score)),
             "include": True, "text_override": None,
