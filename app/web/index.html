@@ -180,6 +180,11 @@ details.clip>summary:hover{background:rgba(255,255,255,.16)}
 .ocard video{width:100%;border-radius:14px;background:#000;aspect-ratio:9/16;display:block}
 .ocard .hd{display:flex;gap:10px;align-items:flex-start;margin-bottom:9px;font-weight:600;font-size:14px;line-height:1.3}
 .ocard .name{font-size:12.5px;margin:7px 0;word-break:break-word}
+.tgbox{margin:10px 0 4px;border-top:1px solid var(--hair);padding-top:9px}
+.tgbox .tgtop{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600}
+.tgbox textarea{width:100%;margin:6px 0;font-size:12.5px;line-height:1.4}
+.tgbox .tgcount{font-weight:500;color:var(--muted)}.tgbox .tgcount.over{color:var(--danger);font-weight:700}
+.tgbox .tgrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tgbox .tgstat{font-size:12px;color:var(--muted)}
 .vtag{display:inline-block;background:var(--fill2);color:var(--ink);border-radius:7px;padding:0 7px;font-size:11.5px;margin-left:6px;font-weight:600}
 .newtag{background:var(--accent);color:#fff}
 button.danger{color:var(--accent);border:1px solid var(--accent);background:transparent;padding:6px 14px;font-size:13px}
@@ -322,6 +327,12 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
     <div class="body">
       <div class="row"><button id="reveal">Klasörü aç</button><span class="muted" id="outdir"></span></div>
       <div class="note" style="margin:10px 0 0">Beğenmediğin videoları işaretle, aşağıya ne değişsin yaz, “Revize et”e bas. Sadece o klipler yeniden yapılır; diğerleri aynı kalır. Silmek için işaretleyip “Seçilenleri sil”e bas.</div>
+      <div class="row" style="margin:12px 0 4px"><b>YouTube etiketleri</b>
+        <button id="tgall">Hepsi için üret / yenile</button><span class="muted" id="tgallstat"></span></div>
+      <div class="row" style="gap:8px;margin:4px 0 6px"><span class="muted">Her klibe önce eklenecek sabit etiketler:</span>
+        <input type="text" data-k="tag_seeds" style="flex:1;min-width:180px" placeholder="kanal adın, shorts" title="Virgülle ayır. Kanal adını yazmanı öneririm: etiketlerin en çok işe yaradığı yer, insanların yanlış yazabildiği isimler.">
+        <label class="check"><input type="checkbox" data-k="tag_auto"> <span>Klip hazır olunca otomatik üret</span></label></div>
+      <div class="note" style="margin:0 0 10px">Etiketler klibin gerçekte söylediklerinden çıkar, YouTube'un kendi arama önerileriyle doğrulanır. YouTube'a göre etiketlerin keşfe etkisi azdır; asıl etki başlık, ilk 2 saniye ve izlenme süresindedir. Yine de yanlış yazılan isimler ve arama ifadeleri için faydalıdır.</div>
       <div class="outs" id="outs"></div>
       <div class="row" style="margin-top:14px"><b>Yükleme planı</b>
         <select id="planpd"><option value="1">günde 1</option><option value="2">günde 2</option><option value="3">günde 3</option></select>
@@ -343,7 +354,7 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-let S={settings:{},project:null,pv:{},sv:1,rv:new Set(),tags:new Set(),newFiles:new Set(),co:new Set(),coKey:null}, curJob=null, saveT=null;
+let S={tagTried:new Set(),settings:{},project:null,pv:{},sv:1,rv:new Set(),tags:new Set(),newFiles:new Set(),co:new Set(),coKey:null}, curJob=null, saveT=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=s=>{s=Math.max(0,Math.round(s));const m=Math.floor(s/60),r=s%60;return m+':'+String(r).padStart(2,'0')};
 async function api(path,body){
@@ -404,7 +415,7 @@ document.addEventListener('input',e=>{
         $('#sv').textContent=document.querySelector('[data-k="caption_size"]').value; $('#yv').textContent=document.querySelector('[data-k="caption_y"]').value+'%'; }
       S.settings.caption_style=e.target.value; markGallery(); }
     if(k==='caption_color'||k==='caption_hi_color'){ clearTimeout(galT); galT=setTimeout(async()=>{ await api('/api/settings',collect()).catch(()=>0); S.sv++; buildGallery(); },700); }
-    if(k!=='notes'&&k!=='out_dir'&&k!=='hints'&&k!=='fixes'&&e.target.id!=='gkey') clearPv();
+    if(!['notes','out_dir','hints','fixes','tag_seeds','tag_auto','auto_clear_old'].includes(k)&&e.target.id!=='gkey') clearPv();
     queueSave();
   }
 });
@@ -614,12 +625,49 @@ $('#renderbtn').onclick=async()=>{
 // ---------- outputs + revise
 const TAGS=[['uzaklastir','Yüzü uzaklaştır'],['yaklastir','Yüzü yaklaştır'],['sola','Kişiyi sola al'],['saga','Kişiyi sağa al'],['yukari','Kişiyi yukarı al'],['asagi','Kişiyi aşağı al'],['alt_kucult','Altyazıyı küçült'],['alt_buyut','Altyazıyı büyüt'],['alt_yukari','Altyazıyı yukarı al'],['alt_asagi','Altyazıyı aşağı al'],['reset','Bu klibin değişikliklerini sıfırla']];
 $('#tags').innerHTML=TAGS.map(([k,n])=>`<button class="tg" data-tag="${k}">${n}</button>`).join('');
+const tagLen=a=>a.reduce((n,t)=>n+t.length+(t.includes(' ')?2:0),0)+Math.max(0,a.length-1);
+const parseTags=t=>{const seen=new Set(),o=[];(t||'').split(/[,\n;]/).forEach(x=>{x=x.replace(/[<>#,"]/g,' ').replace(/\s+/g,' ').trim();const k=x.toLocaleLowerCase('tr');if(x&&!seen.has(k)){seen.add(k);o.push(x)}});return o};
+const clipById=id=>((S.project&&S.project.clips)||[]).find(c=>c.id===id);
+function tagInfoText(c){
+  const i=c&&c.tags_info; if(!c||!(c.tags||[]).length) return 'Henüz üretilmedi.';
+  if(i&&i.mode==='online') return `Klibin konuşmasından + YouTube arama önerileriyle (${i.ok} arama).`;
+  if(i&&i.mode==='offline') return 'İnternete ulaşılamadı; sadece klibin konuşmasından üretildi. Yenile\'ye basınca tekrar dener.';
+  if(i&&i.mode==='elle') return 'Elle düzenlendi.';
+  return 'Klibin konuşmasından üretildi.';
+}
+function tagBoxHTML(cid){
+  const c=clipById(cid)||{}; const list=c.tags||[];
+  return `<div class="tgbox" data-cid="${cid}"><div class="tgtop"><span>YouTube etiketleri</span><span class="tgcount">${tagLen(list)}/500</span></div>
+    <textarea class="tgtxt" rows="3" spellcheck="false" placeholder="Etiketler burada görünecek">${esc(list.join(', '))}</textarea>
+    <div class="tgrow"><button class="tgcopy">Kopyala</button><button class="tgnew">Yenile</button><span class="tgstat">${esc(tagInfoText(c))}</span></div></div>`;
+}
+function autosize(ta){ ta.style.height='auto'; ta.style.height=(ta.scrollHeight+2)+'px'; }
+function tagBox(cid){ return document.querySelector(`.tgbox[data-cid="${cid}"]`); }
+function updTagCount(box){
+  const n=tagLen(parseTags(box.querySelector('.tgtxt').value)); const el=box.querySelector('.tgcount');
+  el.textContent=n+'/500'; el.classList.toggle('over',n>500); autosize(box.querySelector('.tgtxt'));
+}
+function paintTags(cid){
+  const box=tagBox(cid), c=clipById(cid); if(!box||!c) return;
+  box.querySelector('.tgtxt').value=(c.tags||[]).join(', '); updTagCount(box); box.querySelector('.tgstat').textContent=tagInfoText(c);
+}
+async function genTags(ids,missing){
+  for(let i=0;i<ids.length;i++){
+    const id=ids[i], box=tagBox(id);
+    if(box) box.querySelector('.tgstat').textContent='Etiketler hazırlanıyor...';
+    $('#tgallstat').textContent=ids.length>1?`${i+1}/${ids.length} klip`:'';
+    try{ const r=await api('/api/tags',{clip_ids:[id],missing:!!missing}); S.project=r.project; paintTags(id); }
+    catch(e){ if(box) box.querySelector('.tgstat').textContent=e.message; }
+  }
+  $('#tgallstat').textContent='';
+}
 function outCard(f,newest){
   return `<div class="ocard ${f.clip_id!=null&&S.rv.has(f.clip_id)?'sel':''}" data-cid="${f.clip_id??''}">
     <div class="hd">${f.clip_id!=null?`<input type="checkbox" class="rvsel" ${S.rv.has(f.clip_id)?'checked':''} title="Seç (revize ya da sil)">`:''}<span>${esc(f.title||f.name)}${f.ver>1?`<span class="vtag">v${f.ver}</span>`:''}${S.newFiles.has(f.name)?'<span class="vtag newtag">yeni</span>':''}</span></div>
     <video controls preload="metadata" src="${f.url}"></video>
     <div class="name muted">${f.note?esc(f.note)+'<br>':''}${(f.size/1048576).toFixed(1)} MB</div>
     <a href="${f.url}?dl=1" download="${esc(f.name)}"><button>İndir</button></a>
+    ${f.clip_id!=null?tagBoxHTML(f.clip_id):''}
     ${newest.olds&&newest.olds.length?`<details class="sub tight"><summary class="muted">Eski sürümler (${newest.olds.length})</summary>${newest.olds.map(o=>`<div class="muted" style="margin:4px 0">v${o.ver} · ${esc(o.note||'')} · <a href="${o.url}" target="_blank">izle</a> · <a href="${o.url}?dl=1" download="${esc(o.name)}">indir</a></div>`).join('')}</details>`:''}
   </div>`;
 }
@@ -630,8 +678,13 @@ function renderOuts(){
   o.forEach(f=>{ if(f.clip_id==null){stray.push(f);return} if(!by[f.clip_id]){by[f.clip_id]=[];order.push(f.clip_id)} by[f.clip_id].push(f); });
   const cards=order.map(id=>{ const v=by[id].sort((a,b)=>b.ver-a.ver); return outCard(v[0],{olds:v.slice(1)}); });
   stray.forEach(f=>cards.push(outCard(f,{})));
-  $('#outs').innerHTML=cards.join('');
+  $('#outs').innerHTML=cards.join(''); $$('.tgtxt').forEach(autosize);
   $('#rvpanel').style.display=order.length?'block':'none'; updRv();
+  if(S.settings.tag_auto!==false){
+    const need=order.filter(id=>{ const c=clipById(id), k=S.project.id+':'+id; return c&&!(c.tags&&c.tags.length)&&!S.tagTried.has(k); });
+    need.forEach(id=>S.tagTried.add(S.project.id+':'+id));
+    if(need.length) genTags(need,true);
+  }
 }
 function updRv(){ const n=S.rv.size; $('#rvcount').textContent=n?`· ${n} video seçili`:'· önce yukarıdan video seç'; }
 document.addEventListener('change',e=>{
@@ -651,6 +704,25 @@ $('#rvdel').onclick=async()=>{
   }catch(e){ show(e.message,'err'); await refresh(); }
 };
 $('#rvall').onclick=e=>{ e.preventDefault(); const ids=$$('.ocard[data-cid]:not([data-cid=""])').map(c=>+c.dataset.cid); const all=ids.every(i=>S.rv.has(i)); ids.forEach(i=>all?S.rv.delete(i):S.rv.add(i)); renderOuts(); };
+$('#outs').addEventListener('input',e=>{ if(e.target.classList.contains('tgtxt')) updTagCount(e.target.closest('.tgbox')); });
+$('#outs').addEventListener('change',async e=>{
+  if(!e.target.classList.contains('tgtxt')) return;
+  const box=e.target.closest('.tgbox'), id=+box.dataset.cid;
+  try{ const r=await api('/api/tagsave',{id,text:e.target.value}); const c=clipById(id); if(c){ c.tags=r.tags; c.tags_info={mode:'elle'}; }
+    box.querySelector('.tgstat').textContent='Kaydedildi (elle düzenlendi).'; updTagCount(box); }catch(err){ box.querySelector('.tgstat').textContent=err.message; }
+});
+$('#outs').addEventListener('click',async e=>{
+  const cp=e.target.closest('.tgcopy'), nw=e.target.closest('.tgnew');
+  if(cp){
+    const box=cp.closest('.tgbox'), ta=box.querySelector('.tgtxt'), list=parseTags(ta.value), n=tagLen(list);
+    if(!list.length){ box.querySelector('.tgstat').textContent='Kopyalanacak etiket yok.'; return; }
+    if(n>500 && !confirm(`Bu liste ${n} karakter. YouTube 500'den fazlasını kabul etmez; yine de kopyalansın mı?`)) return;
+    try{ await navigator.clipboard.writeText(list.join(', ')); }catch(_){ ta.select(); document.execCommand('copy'); }
+    box.querySelector('.tgstat').textContent='Kopyalandı. YouTube Studio > Etiketler kutusuna yapıştır.';
+  }
+  if(nw) genTags([+nw.closest('.tgbox').dataset.cid],false);
+});
+$('#tgall').onclick=()=>{ const ids=$$('.tgbox').map(b=>+b.dataset.cid); if(ids.length) genTags(ids,false); };
 $('#tags').addEventListener('click',e=>{ const b=e.target.closest('.tg'); if(!b) return; const k=b.dataset.tag; if(S.tags.has(k)) S.tags.delete(k); else S.tags.add(k); b.classList.toggle('on',S.tags.has(k)); });
 $('#rvgo').onclick=async()=>{
   try{

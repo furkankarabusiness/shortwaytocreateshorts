@@ -1,2 +1,2 @@
 """Klip Atolyesi - uzun videolardan altyazili dikey klipler."""
-__version__ = "0.8.2"
+__version__ = "0.9.0"

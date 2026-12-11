@@ -55,6 +55,22 @@ v0.8 - KESFET ODAKLI KLIP SECIMI
 - "Hazir klipler" > "Yukleme plani": farkli videolardan klipleri karisik siraya dizer, gunde 1-3 yukleme saati verir
   ve yukleme-plani.txt dosyasini cikti klasorune yazar.
 
+v0.9 - YOUTUBE ETIKETLERI (HER KLIBIN YANINDA)
+- "Hazir klipler" bolumunde her klibin altinda "YouTube etiketleri" kutusu cikar. Klip hazir olunca kendisi uretir
+  (kapatmak icin: ayni bolumdeki "Klip hazir olunca otomatik uret" kutusunu kaldir).
+- Etiketler rastgele degil: (1) senin yazdigin sabit etiketler (kanal adin gibi) en basta, (2) klibin gercekten soyledigi
+  ve basligindaki ifadeler, (3) bu ifadeler icin YouTube arama kutusunun kendi onerdigi ve klibe uyan aramalar
+  (ucretsiz, anahtar yok), (4) onemli etiketlerin Turkce karaktersiz yazimi ("harclik" gibi; insanlar boyle de arar).
+  Klibe uymayan ya da baska konudan gelen oneriler alinmaz. Ayni kelimeyi tekrar tekrar eklemez.
+- 500 karakter: YouTube listenin TAMAMINI sayar; virgul 1, bosluklu etiket +2 (tirnak) sayilir. Sayac "N/500" bu
+  kurala gore canli hesaplanir; 500'u asarsan kirmiziya doner. 500'u doldurmak hedef degil, ust sinirdir.
+- "Kopyala" -> YouTube Studio'da Etiketler kutusuna yapistir. Kutuyu elle de duzenleyebilirsin (otomatik kaydedilir).
+  "Yenile" tek klip icin, "Hepsi icin uret / yenile" butun klipler icin yeniden uretir.
+- Internet yoksa ya da YouTube cevap vermezse: sadece klibin konusmasindan uretir ve kutunun altinda bunu yazar.
+- Yukleme plani dosyasina da her klibin etiketleri yazilir.
+- Dikkat: YouTube'un kendi aciklamasina gore etiketlerin kesfe etkisi azdir; asil etki baslik, ilk 2 saniye ve
+  izlenme suresindedir. Etiketler en cok yanlis yazilan isimler ve arama ifadeleri icin ise yarar.
+
 v0.8.2 - SILME VE TEMIZLEME (DOSYALARA DOKUNMAZ)
 - "Hazir klipler" > "Secilenleri aractan sil": sadece bu aracin listesinden kaldirir.
   Bilgisayarindaki video dosyalari SILINMEZ, klasorunde durur. (v0.7.4'te dosyayi da siliyordu; duzeltildi.)

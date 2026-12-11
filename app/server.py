@@ -7,11 +7,13 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from . import tags as tags_mod
 from . import __version__, bridge, captions, clips as clips_mod, config, gemini, jobs, localai, media, plan, project, render, revise, transcribe, updater, ytdl
 from .common import Cancelled, clean_path, safe_name
 
@@ -20,7 +22,7 @@ LOCK = threading.RLock()
 
 INT_KEYS = {"clip_count": (1, 20), "min_len": (5, 170), "max_len": (10, 180), "fps": (24, 60),
             "crf": (10, 28), "caption_words": (1, 6), "caption_size": (40, 160), "caption_y": (30, 90)}
-BOOL_KEYS = {"allow_pad", "ai_fix_text", "use_ai", "auto_clear_old"}
+BOOL_KEYS = {"allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto"}
 CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo"}, "language": {"tr", "en", "auto"},
            "layout": {"crop", "blur"}, "yt_cookies": {"auto", "off", "firefox", "edge", "chrome", "brave"}, "closeness": {"uzak", "orta", "yakin"}, "caption_style": {"vurgulu", "sade", "kutulu", "kalin", "kalin_sari", "minimal", "altin", "kapali"}}
 
@@ -52,6 +54,8 @@ def _clean_settings(patch):
                 out[k] = v.strip()
         elif k == "notes":
             out[k] = str(v)[:2000]
+        elif k == "tag_seeds":
+            out[k] = str(v)[:300]
         elif k == "yt_cookie_file":
             out[k] = str(v).strip().strip('"')[:400]
         else:
@@ -313,6 +317,36 @@ def switch_project(new, settings=None, allow_clear=True):
     if old and old["id"] != new["id"] and allow_clear and settings.get("auto_clear_old", True):
         return clear_project(old)
     return 0
+
+
+_SUG_CACHE = {}
+
+
+def make_tags(proj, ids, settings, only_missing=False):
+    """Make YouTube tags for the given clips from what is said in them. Internet is optional (fails soft)."""
+    offline = bool(os.environ.get("KLIP_TAGS_OFFLINE"))
+    if len(_SUG_CACHE) > 400:
+        _SUG_CACHE.clear()
+    sug = None
+    if not offline:
+        sug = tags_mod.Suggester(deadline=time.time() + 45)
+        sug.cache = _SUG_CACHE
+    done = []
+    for c in [c for c in proj["clips"] if c["id"] in ids]:
+        if only_missing and c.get("tags"):
+            continue
+        try:
+            words = [w["w"] for w in project.clip_words(proj, c, project.effective(settings, c))]
+        except Exception:
+            words = []
+        r = tags_mod.make(words, c.get("title", ""), c.get("description", ""), settings.get("tag_seeds", ""), sug)
+        with LOCK:
+            c["tags"] = r["tags"]
+            c["tags_info"] = {"mode": r["mode"], "ok": r["ok"], "asked": r["asked"], "chars": r["chars"], "src": r["src"]}
+        done.append(c["id"])
+    with LOCK:
+        project.save(proj)
+    return done
 
 
 def do_revise(job, proj, settings, items):
@@ -671,6 +705,33 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Önce revize edilecek klibi seç ve bir komut yaz ya da düğmelerden birine bas.")
                 job = jobs.start("revise", lambda j: do_revise(j, proj, settings, items))
                 return self._json({"job": job.id})
+            if p == "/api/tags":
+                proj = _need_project()
+                ids = set()
+                for i in data.get("clip_ids", []):
+                    try:
+                        ids.add(int(i))
+                    except (TypeError, ValueError):
+                        pass
+                if not ids:
+                    raise ValueError("Önce etiket üretilecek klibi seç.")
+                done = make_tags(proj, ids, config.load_settings(), bool(data.get("missing")))
+                return self._json({"project": project_json(proj), "done": len(done)})
+            if p == "/api/tagsave":
+                proj = _need_project()
+                try:
+                    cid = int(data.get("id"))
+                except (TypeError, ValueError):
+                    raise ValueError("Klip bulunamadı.")
+                lst = tags_mod.parse_text(str(data.get("text", ""))[:3000])
+                with LOCK:
+                    c = next((c for c in proj["clips"] if c["id"] == cid), None)
+                    if c is None:
+                        raise ValueError("Klip bulunamadı.")
+                    c["tags"] = lst
+                    c["tags_info"] = {"mode": "elle", "ok": 0, "asked": 0, "chars": tags_mod.tags_len(lst), "src": {}}
+                    project.save(proj)
+                return self._json({"tags": lst, "chars": tags_mod.tags_len(lst)})
             if p in ("/api/removeouts", "/api/deleteouts"):      # old name kept; it never deletes files either
                 proj = _need_project()
                 ids = set()

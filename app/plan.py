@@ -4,6 +4,7 @@ from pathlib import Path
 
 from . import config
 from .common import read_json, safe_name
+from .tags import tags_len
 
 SLOTS = {1: ["19:30"], 2: ["13:00", "20:00"], 3: ["12:00", "17:00", "21:00"]}
 
@@ -27,7 +28,7 @@ def _ready_clips(settings):
             v = max(vers, key=lambda x: x.get("ver", 1))
             items.append({"src": proj.get("name", ""), "file": str(out / v["file"]), "title": c.get("title", ""),
                           "description": c.get("description", ""), "hook": c.get("hook", ""),
-                          "cover_at": c.get("cover_at"), "score": c.get("score", 5)})
+                          "cover_at": c.get("cover_at"), "score": c.get("score", 5), "tags": list(c.get("tags") or [])})
         if items:
             items.sort(key=lambda x: -(x["score"] or 0))
             groups.append(items)
@@ -61,6 +62,8 @@ def as_text(rows, per_day):
         lines.append(f"   Başlık: {r['title']}")
         if r["description"]:
             lines.append(f"   Açıklama: {r['description']}")
+        if r.get("tags"):
+            lines.append(f"   Etiketler ({tags_len(r['tags'])}/500): " + ", ".join(r["tags"]))
         if r["hook"]:
             lines.append(f"   Ekranda giriş yazısı önerisi: {r['hook']}")
         if r["cover_at"] is not None:
