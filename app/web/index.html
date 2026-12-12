@@ -200,6 +200,8 @@ details.clip>summary:hover{background:rgba(255,255,255,.16)}
 .ocard video{width:100%;border-radius:14px;background:#000;aspect-ratio:9/16;display:block}
 .ocard .hd{display:flex;gap:10px;align-items:flex-start;margin-bottom:9px;font-weight:600;font-size:14px;line-height:1.3}
 .ocard .name{font-size:12.5px;margin:7px 0;word-break:break-word}
+.cpbox{margin:10px 0 0;border-top:1px solid var(--hair);padding-top:9px}.cpbox .cptop{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600;margin-top:4px}
+.cpbox input.cptitle{width:100%;margin:6px 0 4px;font-size:13px}.cpbox textarea{width:100%;margin:6px 0 4px;font-size:12.5px;line-height:1.4}.cpbox button{padding:5px 12px;font-size:12.5px}.cpbox .cpcount{font-weight:500;color:var(--muted)}.cpbox .cpcount.over{color:var(--danger);font-weight:700}.cpbox .cprow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .tgbox{margin:10px 0 4px;border-top:1px solid var(--hair);padding-top:9px}
 .tgbox .tgtop{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600}
 .tgbox textarea{width:100%;margin:6px 0;font-size:12.5px;line-height:1.4}
@@ -350,12 +352,12 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
     <div class="body">
       <div class="row"><button id="reveal">Klasörü aç</button><span class="muted" id="outdir"></span></div>
       <div class="note" style="margin:10px 0 0">Beğenmediğin videoları işaretle, aşağıya ne değişsin yaz, “Revize et”e bas. Sadece o klipler yeniden yapılır; diğerleri aynı kalır. Silmek için işaretleyip “Seçilenleri sil”e bas.</div>
-      <div class="row" style="margin:12px 0 4px"><b>YouTube etiketleri</b>
+      <div class="row" style="margin:12px 0 4px"><b>Başlık, açıklama ve etiketler</b>
         <button id="tgall">Hepsi için üret / yenile</button><span class="muted" id="tgallstat"></span></div>
-      <div class="row" style="gap:8px;margin:4px 0 6px"><span class="muted">Her klibe önce eklenecek sabit etiketler:</span>
-        <input type="text" data-k="tag_seeds" style="flex:1;min-width:180px" placeholder="kanal adın, shorts" title="Virgülle ayır. Kanal adını yazmanı öneririm: etiketlerin en çok işe yaradığı yer, insanların yanlış yazabildiği isimler.">
+      <div class="row" style="gap:8px;margin:4px 0 6px"><span class="muted">Ek sabit etiket (boş bırak: YouTube yükleme varsayılanların zaten ekleniyor):</span>
+        <input type="text" data-k="tag_seeds" style="flex:1;min-width:180px" placeholder="boş" title="Virgülle ayır. YouTube Studio yükleme varsayılanlarında olan etiketleri buraya yazmana gerek yok.">
         <label class="check"><input type="checkbox" data-k="tag_auto"> <span>Klip hazır olunca otomatik üret</span></label></div>
-      <div class="note" style="margin:0 0 10px">Etiketler klibin gerçekte söylediklerinden çıkar, YouTube'un kendi arama önerileriyle doğrulanır. YouTube'a göre etiketlerin keşfe etkisi azdır; asıl etki başlık, ilk 2 saniye ve izlenme süresindedir. Yine de yanlış yazılan isimler ve arama ifadeleri için faydalıdır.</div>
+      <div class="note" style="margin:0 0 10px">Başlık ve açıklama klibin kendi başlığından ve konuşmasından kurulur (anahtar kelime ilk satırda, #Shorts ve birkaç hashtag ile). Etiketler klibin gerçekte söylediklerinden çıkar, YouTube'un kendi arama önerileriyle doğrulanır. YouTube'a göre etiketlerin keşfe etkisi azdır; asıl etki başlık, ilk 2 saniye ve izlenme süresindedir. Yine de yanlış yazılan isimler ve arama ifadeleri için faydalıdır.</div>
       <div class="outs" id="outs"></div>
       <div class="row" style="margin-top:14px"><b>Yükleme planı</b>
         <select id="planpd"><option value="1">günde 1</option><option value="2">günde 2</option><option value="3">günde 3</option></select>
@@ -776,9 +778,24 @@ function tagInfoText(c){
   if(i&&i.mode==='elle') return 'Elle düzenlendi.';
   return 'Klibin konuşmasından üretildi.';
 }
+function copyBoxHTML(cid){
+  const c=clipById(cid)||{}, cp=c.copy||{};
+  return `<div class="cpbox" data-cid="${cid}"><div class="cptop"><span>Başlık önerisi</span><span class="cpcount cpn1">${(cp.title||'').length}/100</span></div>
+    <input type="text" class="cptitle" maxlength="100" value="${esc(cp.title||'')}" placeholder="Başlık burada görünecek">
+    <div class="cprow"><button class="cpcopy" data-f="title">Kopyala</button><button class="cppick" ${(cp.titles||[]).length>1?'':'disabled'}>Başka öneri</button><span class="muted cpstat1">${(cp.titles||[]).length>1?'Öneri '+((cp.i||0)+1)+'/'+cp.titles.length:''}</span></div>
+    <div class="cptop"><span>Açıklama önerisi</span><span class="cpcount cpn2">${(cp.desc||'').length}</span></div>
+    <textarea class="cpdesc" rows="5" spellcheck="false" placeholder="Açıklama burada görünecek">${esc(cp.desc||'')}</textarea>
+    <div class="cprow"><button class="cpcopy" data-f="desc">Kopyala</button><span class="muted cpstat2"></span></div></div>`;
+}
+function paintCopy(cid){
+  const box=document.querySelector(`.cpbox[data-cid="${cid}"]`), c=clipById(cid); if(!box||!c) return; const cp=c.copy||{};
+  box.querySelector('.cptitle').value=cp.title||''; box.querySelector('.cpdesc').value=cp.desc||''; autosize(box.querySelector('.cpdesc'));
+  box.querySelector('.cpn1').textContent=(cp.title||'').length+'/100'; box.querySelector('.cpn2').textContent=(cp.desc||'').length;
+  const n=(cp.titles||[]).length; box.querySelector('.cppick').disabled=n<2; box.querySelector('.cpstat1').textContent=n>1?'Öneri '+((cp.i||0)+1)+'/'+n:'';
+}
 function tagBoxHTML(cid){
   const c=clipById(cid)||{}; const list=c.tags||[];
-  return `<div class="tgbox" data-cid="${cid}"><div class="tgtop"><span>YouTube etiketleri</span><span class="tgcount">${tagLen(list)}/500</span></div>
+  return copyBoxHTML(cid)+`<div class="tgbox" data-cid="${cid}"><div class="tgtop"><span>YouTube etiketleri</span><span class="tgcount">${tagLen(list)}/500</span></div>
     <textarea class="tgtxt" rows="3" spellcheck="false" placeholder="Etiketler burada görünecek">${esc(list.join(', '))}</textarea>
     <div class="tgrow"><button class="tgcopy">Kopyala</button><button class="tgnew">Yenile</button><span class="tgstat">${esc(tagInfoText(c))}</span></div></div>`;
 }
@@ -790,7 +807,7 @@ function updTagCount(box){
 }
 function paintTags(cid){
   const box=tagBox(cid), c=clipById(cid); if(!box||!c) return;
-  box.querySelector('.tgtxt').value=(c.tags||[]).join(', '); updTagCount(box); box.querySelector('.tgstat').textContent=tagInfoText(c);
+  box.querySelector('.tgtxt').value=(c.tags||[]).join(', '); updTagCount(box); box.querySelector('.tgstat').textContent=tagInfoText(c); paintCopy(cid);
 }
 async function genTags(ids,missing){
   for(let i=0;i<ids.length;i++){
@@ -822,7 +839,7 @@ function renderOuts(){
   $('#outs').innerHTML=cards.join(''); $$('.tgtxt').forEach(autosize);
   $('#rvpanel').style.display=order.length?'block':'none'; updRv();
   if(S.settings.tag_auto!==false){
-    const need=order.filter(id=>{ const c=clipById(id), k=S.project.id+':'+id; return c&&!(c.tags&&c.tags.length)&&!S.tagTried.has(k); });
+    const need=order.filter(id=>{ const c=clipById(id), k=S.project.id+':'+id; return c&&!((c.tags&&c.tags.length)&&c.copy)&&!S.tagTried.has(k); });
     need.forEach(id=>S.tagTried.add(S.project.id+':'+id));
     if(need.length) genTags(need,true);
   }
@@ -845,7 +862,21 @@ $('#rvdel').onclick=async()=>{
   }catch(e){ show(e.message,'err'); await refresh(); }
 };
 $('#rvall').onclick=e=>{ e.preventDefault(); const ids=$$('.ocard[data-cid]:not([data-cid=""])').map(c=>+c.dataset.cid); const all=ids.every(i=>S.rv.has(i)); ids.forEach(i=>all?S.rv.delete(i):S.rv.add(i)); renderOuts(); };
-$('#outs').addEventListener('input',e=>{ if(e.target.classList.contains('tgtxt')) updTagCount(e.target.closest('.tgbox')); });
+$('#outs').addEventListener('input',e=>{ if(e.target.classList.contains('tgtxt')) updTagCount(e.target.closest('.tgbox'));
+  const cb=e.target.closest('.cpbox'); if(cb){ cb.querySelector('.cpn1').textContent=cb.querySelector('.cptitle').value.length+'/100'; cb.querySelector('.cpn2').textContent=cb.querySelector('.cpdesc').value.length; autosize(cb.querySelector('.cpdesc')); } });
+$('#outs').addEventListener('change',async e=>{
+  const cb=e.target.closest('.cpbox'); if(!cb||!(e.target.classList.contains('cptitle')||e.target.classList.contains('cpdesc'))) return;
+  const id=+cb.dataset.cid, f=e.target.classList.contains('cptitle')?'title':'desc';
+  try{ const r=await api('/api/tagsave',{id,field:f,text:e.target.value}); const c=clipById(id); if(c) c.copy=r.copy; cb.querySelector(f==='title'?'.cpstat1':'.cpstat2').textContent='Kaydedildi.'; }catch(err){ cb.querySelector('.cpstat2').textContent=err.message; }
+});
+$('#outs').addEventListener('click',async e=>{
+  const cb=e.target.closest('.cpbox'); if(!cb) return; const id=+cb.dataset.cid;
+  const cp=e.target.closest('.cpcopy'), pk=e.target.closest('.cppick');
+  if(cp){ const f=cp.dataset.f, el=cb.querySelector(f==='title'?'.cptitle':'.cpdesc'); if(!el.value.trim()){ cb.querySelector('.cpstat2').textContent='Kopyalanacak metin yok.'; return; }
+    try{ await navigator.clipboard.writeText(el.value); }catch(_){ el.select(); document.execCommand('copy'); }
+    cb.querySelector(f==='title'?'.cpstat1':'.cpstat2').textContent='Kopyalandı.'; }
+  if(pk){ try{ const r=await api('/api/tagsave',{id,field:'pick'}); const c=clipById(id); if(c) c.copy=r.copy; paintCopy(id); }catch(err){ cb.querySelector('.cpstat2').textContent=err.message; } }
+});
 $('#outs').addEventListener('change',async e=>{
   if(!e.target.classList.contains('tgtxt')) return;
   const box=e.target.closest('.tgbox'), id=+box.dataset.cid;

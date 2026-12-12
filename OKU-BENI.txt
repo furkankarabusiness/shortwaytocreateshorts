@@ -162,3 +162,11 @@ v0.9.1 - CANLI ONIZLEME
   kalir (Ayarlar > Kadraj, kapatilabilir). Yuz boyutu sabitse eskisi gibi sabit kadraj; kucuk dalgalanmalarda
   kamera "nefes almaz".
 - Duzeltme: kaydirici surukleyip birakirken eski kayit cevabi degeri geri aldirabiliyordu; artik almiyor.
+
+v0.9.2 - BASLIK/ACIKLAMA ONERISI VE TERTEMIZ YENI VIDEO
+- Her hazir klibin yaninda Baslik onerisi (en cok 100, kisa tutulur, istersen "Baska oneri") ve Aciklama onerisi
+  (ilk satirda anahtar kelime, sonda #Shorts + birkac hashtag) var. Elle yazdigin kalir, Kopyala dugmesi vardir.
+- Sabit etiket varsayilani bos: YouTube yukleme varsayilanlarindaki etiketler zaten ekleniyor.
+- Yeni video acinca ONCEKI TUM videolarin klip listesi, hazir videolar, etiket ve yukleme plani araçtan temizlenir.
+  Klasorlerdeki dosyalara dokunulmaz.
+

@@ -77,6 +77,12 @@ def _upgrade_settings():
                     notes = (notes + "\n" + FACE_NOTE).strip()
             data["notes"] = notes
             write_json(SETTINGS_FILE, data)
+        data = read_json(SETTINGS_FILE, None)
+        if isinstance(data, dict) and not data.get("_tg2"):               # v0.9.2: fixed tags live in YouTube's upload defaults
+            data["_tg2"] = True
+            if str(data.get("tag_seeds", "")).strip().lower() in ("", "shorts"):
+                data["tag_seeds"] = ""
+            write_json(SETTINGS_FILE, data)
     except Exception:
         pass
 
@@ -113,7 +119,7 @@ DEFAULTS = {
     "closeness": "orta",           # uzak | orta | yakin : how big the face is in the vertical frame
     "dynamic_zoom": True,          # the window follows the face size (person walks closer/away) with a slow zoom
     "allow_pad": False,            # True: open space above/below/sides and fill it with a blurred background
-    "tag_seeds": "shorts",         # fixed tags added to every clip first (channel name, brand, ...)
+    "tag_seeds": "",               # fixed tags added to every clip first; empty: YouTube's own upload defaults already add them
     "tag_auto": True,              # make the YouTube tags as soon as a clip is ready
     "auto_clear_old": True,        # opening another video clears the previous video's clips from the tool (files stay on disk)
     "zoom": 1.0,

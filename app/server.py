@@ -14,8 +14,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import tags as tags_mod
-from . import __version__, bridge, captions, clips as clips_mod, config, gemini, jobs, localai, media, plan, project, reframe, render, revise, transcribe, updater, ytdl
-from .common import Cancelled, clean_path, safe_name
+from . import __version__, bridge, captions, clips as clips_mod, config, copytext, gemini, jobs, localai, media, plan, project, reframe, render, revise, transcribe, updater, ytdl
+from .common import Cancelled, clean_path, read_json, safe_name
 
 STATE = {"project": None, "port": 8765}
 LOCK = threading.RLock()
@@ -314,9 +314,27 @@ def switch_project(new, settings=None, allow_clear=True):
     with LOCK:
         old = STATE["project"]
         STATE["project"] = new
-    if old and old["id"] != new["id"] and allow_clear and settings.get("auto_clear_old", True):
-        return clear_project(old)
+    if allow_clear and settings.get("auto_clear_old", True):
+        n = clear_project(old) if old and old["id"] != new["id"] else 0
+        return n + clear_others(new["id"])
     return 0
+
+
+def clear_others(keep_id):
+    """Every other video the tool still remembers (e.g. from an earlier session) is emptied as well: a new video starts clean.
+    Only the tool's lists are emptied, never the files in the folders."""
+    n = 0
+    root = Path(config.DATA)
+    if not root.is_dir():
+        return 0
+    for pj in sorted(root.glob("*/project.json")):
+        d = read_json(pj)
+        if d and d.get("id") != keep_id and d.get("clips"):
+            try:
+                n += clear_project(d)
+            except Exception:
+                pass
+    return n
 
 
 _SUG_CACHE = {}
@@ -333,7 +351,7 @@ def make_tags(proj, ids, settings, only_missing=False):
         sug.cache = _SUG_CACHE
     done = []
     for c in [c for c in proj["clips"] if c["id"] in ids]:
-        if only_missing and c.get("tags"):
+        if only_missing and c.get("tags") and c.get("copy"):
             continue
         try:
             words = [w["w"] for w in project.clip_words(proj, c, project.effective(settings, c))]
@@ -343,6 +361,15 @@ def make_tags(proj, ids, settings, only_missing=False):
         with LOCK:
             c["tags"] = r["tags"]
             c["tags_info"] = {"mode": r["mode"], "ok": r["ok"], "asked": r["asked"], "chars": r["chars"], "src": r["src"]}
+            old = c.get("copy") or {}
+            cp = copytext.make(c.get("title", ""), c.get("description", ""), c.get("hook", ""), " ".join(words), r["tags"], r["src"])
+            if old.get("edited"):                       # what the user typed by hand stays
+                for k in ("title", "desc"):
+                    if old.get("edited_" + k):
+                        cp[k] = old[k]
+                cp["edited"], cp["edited_title"], cp["edited_desc"] = True, old.get("edited_title"), old.get("edited_desc")
+            cp["i"] = 0
+            c["copy"] = cp
         done.append(c["id"])
     with LOCK:
         project.save(proj)
@@ -793,11 +820,24 @@ class Handler(BaseHTTPRequestHandler):
                     cid = int(data.get("id"))
                 except (TypeError, ValueError):
                     raise ValueError("Klip bulunamadı.")
-                lst = tags_mod.parse_text(str(data.get("text", ""))[:3000])
+                field = str(data.get("field") or "tags")
                 with LOCK:
                     c = next((c for c in proj["clips"] if c["id"] == cid), None)
                     if c is None:
                         raise ValueError("Klip bulunamadı.")
+                    if field in ("title", "desc", "pick"):
+                        cp = c.setdefault("copy", {"titles": [], "title": "", "desc": ""})
+                        if field == "pick":
+                            ts = cp.get("titles") or []
+                            if ts:
+                                cp["i"] = (int(cp.get("i", 0)) + 1) % len(ts)
+                                cp["title"], cp["edited_title"] = ts[cp["i"]], False
+                        else:
+                            cp[field] = str(data.get("text", ""))[: (100 if field == "title" else 5000)]
+                            cp["edited"], cp["edited_" + field] = True, True
+                        project.save(proj)
+                        return self._json({"copy": cp})
+                    lst = tags_mod.parse_text(str(data.get("text", ""))[:3000])
                     c["tags"] = lst
                     c["tags_info"] = {"mode": "elle", "ok": 0, "asked": 0, "chars": tags_mod.tags_len(lst), "src": {}}
                     project.save(proj)
