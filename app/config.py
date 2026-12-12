@@ -111,6 +111,7 @@ DEFAULTS = {
     "max_len": 60,
     "layout": "crop",              # crop | blur
     "closeness": "orta",           # uzak | orta | yakin : how big the face is in the vertical frame
+    "dynamic_zoom": True,          # the window follows the face size (person walks closer/away) with a slow zoom
     "allow_pad": False,            # True: open space above/below/sides and fill it with a blurred background
     "tag_seeds": "shorts",         # fixed tags added to every clip first (channel name, brand, ...)
     "tag_auto": True,              # make the YouTube tags as soon as a clip is ready

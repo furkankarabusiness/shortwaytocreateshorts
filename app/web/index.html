@@ -143,11 +143,31 @@ input.inc:focus-visible,input.rvsel:focus-visible{outline:3px solid var(--accent
 .group-t{font-size:12.5px;font-weight:600;color:var(--muted);margin:20px 0 8px 2px}
 
 /* ---------- style gallery */
-.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin:6px 0 16px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin:6px 0 16px}
+@font-face{font-family:KPoppins;src:url(/fonts/Poppins-Bold.ttf);font-weight:700}
+@font-face{font-family:KMontserrat;src:url(/fonts/Montserrat-Variable.ttf);font-weight:100 900}
+@font-face{font-family:KOutfit;src:url(/fonts/Outfit-Bold.ttf);font-weight:700}
+.live{position:relative;width:100%;aspect-ratio:9/16;border-radius:11px;overflow:hidden;background:#222 var(--livebg,none) center/cover no-repeat;box-shadow:0 4px 12px -4px rgba(0,0,0,.4)}
+.sty .live{margin-bottom:7px}
+.live .capwrap{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0;pointer-events:none}
+.live .cap{position:absolute;left:50%;transform:translate(-50%,-50%);white-space:nowrap;line-height:normal;font-kerning:normal}
+.live .cap .w{display:inline-block}
+.live canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pvbox .live{width:216px;height:384px;aspect-ratio:auto;border-radius:22px;box-shadow:0 14px 30px -12px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.08)}
+.livetag{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);display:flex;align-items:center;gap:6px;padding:3px 9px 3px 7px;border-radius:99px;background:rgba(0,0,0,.62);color:#fff;font-size:10.5px;font-weight:600;line-height:1.3;backdrop-filter:blur(6px);pointer-events:none}
+.livetag i{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none;animation:livedot 1.4s ease-in-out infinite}
+.live .cap .w.bx{position:relative}
+.live .cap .w.bx::before{content:'';position:absolute;left:0;right:0;top:var(--bt);bottom:var(--bb);background:var(--hi);border-radius:var(--br);z-index:-1}
+@keyframes livedot{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.livetag i{animation:none}}
+.livewrap{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+.livewrap .livecol{width:216px;flex:none}.livewrap .livecol .live{border-radius:22px}
+.livewrap .grid{flex:1;min-width:300px}
+
 .sty{padding:8px 8px 9px;border-radius:18px;background:var(--fill);text-align:center;line-height:1.2;color:var(--ink);transition:background .15s,box-shadow .2s,transform .15s}
 .sty:hover{background:var(--fill2)}
 .sty img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:11px;background:#222;display:block;margin-bottom:7px;box-shadow:0 4px 12px -4px rgba(0,0,0,.4)}
-.sty span{font-size:12px;font-weight:600}
+.sty>span{font-size:12px;font-weight:600}
 .sty.sel{background:var(--accent-soft);box-shadow:0 0 0 2.5px var(--accent)}
 
 /* ---------- clips */
@@ -237,8 +257,10 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
       </div>
       <details class="sub" open>
         <summary>Altyazı stili</summary>
-        <div class="note" style="margin:0 0 8px">Birine tıkla. Resimler kendi videonun bir karesi üzerinde gösterilir.</div>
+        <div class="note" style="margin:0 0 8px">Birine tıkla. Kutucuklar canlıdır: boyutu, yüksekliği, rengi ve kelime sayısını değiştirince hepsi anında değişir.</div>
         <div class="gal" id="gal"></div>
+        <div class="livewrap"><div class="livecol"><div class="live" id="livebig" data-style="current"><div class="capwrap"></div></div>
+          <div class="note" style="margin:6px 0 0;text-align:center" id="livenote">Canlı önizleme</div></div>
         <div class="grid">
           <div><label>Stil (liste)</label><select data-k="caption_style"><option value="kalin">Kalın çerçeveli (beyaz)</option><option value="kalin_sari">Kalın çerçeveli (sarı)</option><option value="minimal">Minimal (ince, beyaz)</option><option value="altin">Altın küçük harf</option><option value="vurgulu">Vurgulu (okunan kelime sarı)</option><option value="kutulu">Kutulu (okunan kelime kutuda)</option><option value="sade">Sade (vurgusuz)</option><option value="kapali">Altyazı yok</option></select></div>
           <div><label>Satırda kelime sayısı</label><input type="number" data-k="caption_words" min="1" max="6"></div>
@@ -246,7 +268,7 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
           <div><label>Yükseklik (üstten %): <b id="yv"></b></label><input type="range" data-k="caption_y" min="35" max="85" step="1"></div>
           <div><label>Yazı rengi</label><input type="color" data-k="caption_color"></div>
           <div><label>Vurgu rengi</label><input type="color" data-k="caption_hi_color"></div>
-        </div>
+        </div></div>
       </details>
       <details class="sub">
         <summary>Gemini (isteğe bağlı bonus) ve klasör</summary>
@@ -286,6 +308,7 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
         <div style="display:none"><select data-k="layout"><option value="crop">crop</option><option value="blur">blur</option></select><input type="checkbox" data-k="allow_pad"></div>
         <div><label>Yüz kadrajda ne kadar yakın olsun? (yüzün kadraj genişliğine oranı)</label><select data-k="closeness"><option value="uzak">Uzak (%27)</option><option value="orta">Orta (%33, önerilen)</option><option value="yakin">Yakın (%41)</option></select></div>
         <div><label>Ekstra yakınlaştırma: <b id="zv"></b></label><input type="range" data-k="zoom" min="1" max="1.8" step="0.05"></div>
+        <div style="grid-column:1/-1"><label class="check"><input type="checkbox" data-k="dynamic_zoom"> <span>Kişi kameraya yaklaşıp uzaklaşırsa kadraj yumuşakça yakınlaşsın/uzaklaşsın (yüz hep aynı boyda kalır)</span></label></div>
       </div>
       <div class="note" style="border-top:1px solid var(--hair);padding-top:10px;margin-top:14px">Kamera yüzü <b>anahtar karelerle</b> (yumuşak geçişli) sürekli ortada tutar. Bulanık dolgu yapay zekâ ile yeni görüntü üretmez. Çıktı sabit olarak <b>60 fps, yüksek kalite</b>. Netlik, orijinal videonun çözünürlüğüne bağlıdır (1080p videodan dikey kırpma, 4K'dan kırpmaya göre biraz daha yumuşak olur).</div>
       <div class="group-t">Notlarım</div>
@@ -374,8 +397,125 @@ $('#msg').addEventListener('click',e=>{ if(e.target.closest('.x')) $('#msg').inn
 const STYLES=[['kalin','Kalın · beyaz'],['kalin_sari','Kalın · sarı'],['minimal','Minimal'],['altin','Altın'],['vurgulu','Vurgulu'],['kutulu','Kutulu'],['sade','Sade'],['kapali','Altyazı yok']];
 function buildGallery(){
   const cur=S.settings.caption_style;
-  $('#gal').innerHTML=STYLES.map(([k,n])=>`<button class="sty ${k===cur?'sel':''}" data-style="${k}" title="${esc(n)}"><img alt="${esc(n)}" src="/api/styleprev?style=${k}&v=${S.sv}"><span>${esc(n)}</span></button>`).join('');
+  setLiveBg();
+  $('#gal').innerHTML=STYLES.map(([k,n])=>`<button class="sty ${k===cur?'sel':''}" data-style="${k}" title="${esc(n)}"><div class="live" data-style="${k}"><div class="capwrap"></div></div><span>${esc(n)}</span></button>`).join('');
 }
+// ---------- live caption preview: same rules as app/captions.py, drawn in the page so it reacts instantly
+const LIVE={words:[],cache:{},t0:performance.now(),freeze:null};   // freeze: used by the tests to look at one moment
+const LIVEFONT={poppins:'KPoppins',montserrat:'KMontserrat',outfit:'KOutfit'};
+function setLiveBg(){ document.documentElement.style.setProperty('--livebg',`url(/api/styleprev?style=kapali&v=${S.sv})`); }
+async function loadLiveWords(){ try{ const r=await (await fetch('/api/livewords')).json(); LIVE.words=r.words||[]; LIVE.cache={};
+  const n=$('#livenote'); if(n) n.textContent=r.sample?'Canlı önizleme (örnek metin)':'Canlı önizleme (klibinin sözleriyle)'; }catch(_){} }
+function liveCfg(ov){ const g=k=>document.querySelector('[data-k='+k+']'); ov=ov||{};
+  return {size:+(ov.caption_size||g('caption_size').value)||76, y:+(ov.caption_y||g('caption_y').value)||62,
+    words:Math.max(1,+(ov.caption_words||g('caption_words').value)||3), col:ov.caption_color||g('caption_color').value||'#ffffff',
+    hi:ov.caption_hi_color||g('caption_hi_color').value||'#ffd400', style:ov.caption_style||g('caption_style').value}; }
+function liveChunks(h,max,upper){
+  const key=max+'|'+upper; if(h.cache[key]) return h.cache[key];
+  const ch=[]; let cur=[];
+  for(const w of h.words){ if(cur.length){ const last=cur[cur.length-1].w.slice(-1), gap=w.s-cur[cur.length-1].e;
+      if(cur.length>=max||gap>0.6||'.?!…'.includes(last)||(',;:'.includes(last)&&cur.length>=2)){ ch.push(cur); cur=[]; } }
+    cur.push(w); }
+  if(cur.length) ch.push(cur);
+  const out=[];
+  for(const c of ch){ const keep=c.map(w=>{ let t=w.w.trim().replace(/^[.,;:…]+|[.,;:…]+$/g,''); if(upper) t=t.toLocaleUpperCase('tr'); return [w,t]; }).filter(x=>x[1]);
+    if(keep.length) out.push({t0:keep[0][0].s-0.04,t1:keep[keep.length-1][0].e+0.15,starts:keep.map(x=>x[0].s),texts:keep.map(x=>x[1])}); }
+  out.forEach((c,k)=>{ c.t1=Math.max(c.t1,c.t0+0.3); if(k+1<out.length) c.t1=Math.min(c.t1,out[k+1].t0); });
+  return h.cache[key]=out;
+}
+function liveBuild(el,st,texts,a,size,cfg){
+  const space=size*0.28, stroke=st.stroke>0?Math.max(2,Math.round(size*st.stroke)):0, base=st.fill==='hi'?cfg.hi:cfg.col;
+  el.style.fontFamily=(LIVEFONT[st.font]||'KPoppins')+',sans-serif'; el.style.fontWeight=st.weight||700; el.style.fontSize=size+'px';
+  el.style.textShadow=st.shadow>0?`0 ${(size*0.05).toFixed(1)}px ${(size*0.08).toFixed(1)}px rgba(0,0,0,${st.shadow})`:'none';
+  el.innerHTML=texts.map((t,i)=>{
+    const on=i===a, last=i===texts.length-1; let col=base, css='', cls='w', ml=0, mr=last?0:space, sw=stroke;
+    if(st.hi==='color'&&on) col=cfg.hi;
+    if(st.hi==='box'&&on){ const p=size*0.14; col='#141414'; sw=0; ml=-p; mr=mr-p; cls='w bx';
+      css=`--bt:${(size*0.06).toFixed(1)}px;--bb:${(size*0.02).toFixed(1)}px;--br:${(size*0.28).toFixed(1)}px;--hi:${cfg.hi};padding:0 ${p.toFixed(1)}px;`; }
+    css+=`color:${col};margin:0 ${mr.toFixed(1)}px 0 ${ml.toFixed(1)}px;`;
+    if(sw>0) css+=`-webkit-text-stroke:${2*sw}px #000;paint-order:stroke fill;`;
+    return `<span class="${cls}" style="${css}">${esc(t)}</span>`;
+  }).join('');
+}
+function liveDraw(box,t,cfg,h){
+  const name=box.dataset.style==='current'?cfg.style:box.dataset.style, st=(S.capStyles||{})[name], wrap=box.querySelector('.capwrap');
+  wrap.style.transform=`scale(${box.clientWidth/1080})`;
+  const clear=()=>{ if(box._key){ wrap.innerHTML=''; box._key=''; } };
+  if(!st||!h||!h.words.length){ clear(); return; }
+  const chunks=liveChunks(h,cfg.words,!!st.upper); let k=-1;
+  for(let i=chunks.length-1;i>=0;i--) if(t>=chunks[i].t0){ k=i; break; }
+  if(k<0||t>chunks[k].t1){ clear(); return; }
+  const c=chunks[k]; let a=0; for(let i=c.starts.length-1;i>=0;i--) if(t>=c.starts[i]){ a=i; break; }
+  const key=[name,k,a,cfg.size,cfg.y,cfg.col,cfg.hi,cfg.words,h.words.length].join('|'); if(box._key===key) return; box._key=key;
+  const el=document.createElement('div'); el.className='cap'; wrap.replaceChildren(el);
+  let size=cfg.size; for(;;){ liveBuild(el,st,c.texts,a,size,cfg); if(el.offsetWidth<=972||size<=cfg.size*0.55) break; size-=4; }
+  const hh=el.offsetHeight, cy=Math.min(Math.max(cfg.y/100*1920,hh/2),1920-hh/2); el.style.top=cy+'px';
+}
+// ---------- live preview inside every open clip card: the real video, the face-follow crop and the captions together
+const PLAN_KEYS=['layout','dynamic_zoom','zoom','closeness','shift_x','shift_y','allow_pad','fps'];
+function liveBoxHTML(id){ return `<div class="live clive pvmain" data-style="current" data-clip="${id}"><canvas width="270" height="480"></canvas><div class="capwrap"></div><span class="livetag"><i></i><b>Canlı</b></span></div>`; }
+function phEl(id){ const d=document.createElement('div'); d.innerHTML=liveBoxHTML(id); return d.firstChild; }
+const clipRange=el=>[+el.querySelector('.st').value,+el.querySelector('.en').value];
+function liveTag(box,txt){ const b=box.querySelector('.livetag b'); if(b&&b.textContent!==txt) b.textContent=txt; }
+async function liveClipWords(el){
+  const box=el.querySelector('.clive'); if(!box) return; const [a,b]=clipRange(el), c=readClip(el), tok=box._wtok=(box._wtok||0)+1;
+  try{ const r=await api('/api/clipwords',{clip:{id:c.id,start:a,end:b,text_override:c.text_override}});
+    if(box._wtok===tok){ box._h={words:r.words,cache:{}}; box._key=''; } }catch(_){}
+}
+async function liveClipPlan(el){
+  const box=el.querySelector('.clive'); if(!box) return; const [a,b]=clipRange(el), tok=box._ptok=(box._ptok||0)+1;
+  box._tag='Yüz takibi hesaplanıyor…';
+  try{ await api('/api/settings',collect());
+    const r=await api('/api/cropplan',{clip:{id:+el.dataset.id,start:a,end:b}});
+    if(box._ptok!==tok) return;
+    box._plan=r.kind==='none'?null:r;
+    box._tag=r.busy?'Canlı (iş sürerken yüz takibi bekler)':(r.kind==='blur'?'Canlı (bulanık düzen)':(r.found<0.08?'Canlı (yüz bulunamadı, ortadan)':'Canlı (yüz takibi açık)'));
+    box._planKey=[a,b].join('|');
+  }catch(e){ if(box._ptok===tok){ box._plan=null; box._tag='Canlı'; } }
+}
+function liveClipRefresh(el,plan){ liveClipWords(el); if(plan) liveClipPlan(el); }
+let replanT=0;
+function liveReplanSoon(){ clearTimeout(replanT); replanT=setTimeout(()=>{ $$('.clip[open]').forEach(el=>{ if(el.querySelector('.clive')) liveClipPlan(el); }); },700); }
+function clipLiveTick(box,el){
+  if(!el.open){ if(box._v){ box._v.pause(); box._v.removeAttribute('src'); box._v.load(); box._v.remove(); box._v=null; box._init=false; } return; }
+  if(!box._v){
+    const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.preload='auto'; v.style.display='none';
+    v.addEventListener('loadedmetadata',()=>{ try{ v.currentTime=clipRange(el)[0]; }catch(_){} v.play().catch(()=>{}); });
+    v.src='/media/source'; box.appendChild(v); box._v=v;
+    if(!box._init){ box._init=true; liveClipRefresh(el,true); }
+    return;
+  }
+  const v=box._v; if(v.readyState<2) return;
+  const [a,b]=clipRange(el); if(!(b>a)) return;
+  if(v.currentTime>=b-0.03||v.currentTime<a-0.4){ v.currentTime=a; return; }
+  if(v.paused) v.play().catch(()=>{});
+  const t=Math.max(0,v.currentTime-a), cv=box.querySelector('canvas'), g=cv.getContext('2d'), W=cv.width, H=cv.height, vw=v.videoWidth, vh=v.videoHeight, P=box._plan;
+  g.fillStyle='#111'; g.fillRect(0,0,W,H);
+  if(P&&P.kind==='blur'){ const h=W*vh/vw; g.drawImage(v,0,(H-h)*0.38,W,h); }
+  else{
+    let wx,wy,ww,wh;
+    if(P&&P.kind==='crop'){ const i=Math.min(P.xs.length-1,Math.max(0,Math.floor(t*P.fps))), k=vw/P.W; wx=P.xs[i]*k; wy=P.ys[i]*k; ww=(P.cws?P.cws[i]:P.cw)*k; wh=ww*16/9; }
+    else{ wh=vh; ww=vh*9/16; wx=(vw-ww)/2; wy=0; }
+    const s=W/ww, ix0=Math.max(wx,0), iy0=Math.max(wy,0), ix1=Math.min(wx+ww,vw), iy1=Math.min(wy+wh,vh);
+    if(ix1>ix0&&iy1>iy0) g.drawImage(v,ix0,iy0,ix1-ix0,iy1-iy0,(ix0-wx)*s,(iy0-wy)*s,(ix1-ix0)*s,(iy1-iy0)*s);
+  }
+  const c=clipById(+el.dataset.id); liveDraw(box,t,liveCfg(c&&c.ov),box._h);
+  liveTag(box,box._tag||'Canlı');
+}
+function liveTick(now){
+  try{
+    const boxes=document.querySelectorAll('.live');
+    if(boxes.length){ const cfg=liveCfg(), end=LIVE.words.length?LIVE.words[LIVE.words.length-1].e+0.9:1, tg=LIVE.freeze!=null?LIVE.freeze:((now-LIVE.t0)/1000)%end;
+      boxes.forEach(b=>{
+        if(b.classList.contains('clive')){ const el=b.closest('.clip'); if(el) clipLiveTick(b,el); }
+        else if(b.offsetParent) liveDraw(b,tg,cfg,LIVE);
+      }); }
+  }catch(e){ console.error('canlı önizleme',e); }
+  requestAnimationFrame(liveTick);
+}
+if(document.fonts){ Promise.all(['KPoppins','KMontserrat','KOutfit'].map(f=>document.fonts.load('700 40px '+f).catch(()=>0)))
+  .then(()=>document.querySelectorAll('.live').forEach(b=>{ b._key=''; })); }
+requestAnimationFrame(liveTick);
 function markGallery(){ $$('.sty').forEach(b=>b.classList.toggle('sel',b.dataset.style===S.settings.caption_style)); }
 const LOOKS={clean:'Üstte/altta blur olmaz. Kamera yüzü ortada tutar, görüntü sadece kırpılır; hiçbir şey eklenmez. Yüz kameraya çok yakın çekilmişse kadrajda iri kalabilir.',
   pad:'Yüz kameraya çok yakınsa üstte/altta boşluk açılır ve bulanık dolgu ile doldurulur (yüz çok yakın görünmesin diye).',
@@ -396,11 +536,10 @@ function fillSettings(){
 }
 function collect(){ const o={}; $$('[data-k]').forEach(el=>o[el.dataset.k]=el.type==='checkbox'?el.checked:el.value); const k=$('#gkey').value.trim(); if(k) o.gemini_key=k; return o; }
 function setPv(el,node){ const box=el.querySelector('.pvbox'); node.classList.add('pvmain'); const m=box.querySelector('.pvmain'); if(m) m.replaceWith(node); else box.prepend(node); }
-function clearPv(){ S.pv={}; $$('.clip').forEach(el=>setPv(el,phEl())); }
-function phEl(){ const d=document.createElement('div'); d.className='ph pvmain'; d.textContent='Önizleme için aşağıdaki düğmelerden birine bas'; return d; }
+function clearPv(){ const had=S.pv; S.pv={}; $$('.clip').forEach(el=>{ const id=+el.dataset.id; if(had[id]||!el.querySelector('.clive')) setPv(el,phEl(id)); }); }
 function queueSave(){
   clearTimeout(saveT); saveT=setTimeout(async()=>{
-    try{const r=await api('/api/settings',collect()); S.settings=r.settings; $('#gkey').value=''; fillSettings();}catch(e){show(e.message,'err')}
+    try{const mark=S.edits||0; const r=await api('/api/settings',collect()); S.settings=r.settings; $('#gkey').value=''; if((S.edits||0)===mark) fillSettings();}catch(e){show(e.message,'err')}
   },500);
 }
 let galT=null;
@@ -414,9 +553,9 @@ document.addEventListener('input',e=>{
       if(pr){ for(const kk in pr){ const el=document.querySelector('[data-k="'+kk+'"]'); if(el) el.value=pr[kk]; }
         $('#sv').textContent=document.querySelector('[data-k="caption_size"]').value; $('#yv').textContent=document.querySelector('[data-k="caption_y"]').value+'%'; }
       S.settings.caption_style=e.target.value; markGallery(); }
-    if(k==='caption_color'||k==='caption_hi_color'){ clearTimeout(galT); galT=setTimeout(async()=>{ await api('/api/settings',collect()).catch(()=>0); S.sv++; buildGallery(); },700); }
     if(!['notes','out_dir','hints','fixes','tag_seeds','tag_auto','auto_clear_old'].includes(k)&&e.target.id!=='gkey') clearPv();
-    queueSave();
+    if(PLAN_KEYS.includes(k)) liveReplanSoon();
+    S.edits=(S.edits||0)+1; queueSave();
   }
 });
 document.addEventListener('click',e=>{
@@ -434,7 +573,7 @@ $('#n2s').onclick=async()=>{
 
 // ---------- project
 function setProject(p){
-  S.project=p; $('#analyze').disabled=!p;
+  S.project=p; $('#analyze').disabled=!p; loadLiveWords(); setLiveBg();
   if(p){
     $('#path').value=p.path;
     $('#info').innerHTML=`<b>${esc(p.name)}</b> · süre ${fmt(p.duration)} · ${p.width}×${p.height} · ${Math.round(p.fps)} fps${p.has_audio?'':' · <span style="color:var(--danger)">ses yok!</span>'}${p.transcribed?' · <span style="color:var(--ok)">daha önce yazıya dökülmüş</span>':''}`;
@@ -478,7 +617,7 @@ function watch(id,onDone){
 }
 function setBusy(b){ $$('.jb').forEach(el=>el.disabled=b||(el.id==='analyze'&&!S.project)); if(!b) updBottom(); }
 $('#jobcancel').onclick=()=>curJob&&api('/api/cancel',{job:curJob});
-async function refresh(){ const st=await api('/api/state'); S.settings=st.settings; S.ai=st.ai; S.presets=st.presets; fillSettings(); setProject(st.project); S.ver=st.version; showUpdate(st.version,st.update); }
+async function refresh(){ const st=await api('/api/state'); S.settings=st.settings; S.ai=st.ai; S.presets=st.presets; S.capStyles=st.cap_styles; fillSettings(); setProject(st.project); S.ver=st.version; showUpdate(st.version,st.update); }
 function showUpdate(ver,u){
   $('#ver').textContent=ver?('v'+ver):'';
   $('#updcheck').style.display=(u&&u.enabled)?'inline':'none';
@@ -512,7 +651,7 @@ $('#analyze').onclick=async()=>{
 // ---------- clips
 const OVN={closeness:'yüz yakınlığı',layout:'yerleşim',allow_pad:'boşluk doldurma',shift_x:'kişi konumu (yatay)',shift_y:'kişi konumu (dikey)',caption_style:'altyazı stili',caption_size:'altyazı boyutu',caption_y:'altyazı yüksekliği',caption_words:'satırdaki kelime'};
 function ovNote(c){ const k=Object.keys(c.ov||{}).filter(x=>OVN[x]); return k.length?`<span class="ovnote">Bu klibe özel: ${k.map(x=>OVN[x]).join(', ')}</span> <a href="#" class="rstov muted">sıfırla</a>`:''; }
-function pvHTML(c){ const u=S.pv[c.id]; return u?`<video class="pvmain" controls loop playsinline preload="metadata" src="${u}"></video>`:'<div class="ph pvmain">Önizleme için aşağıdaki düğmelerden birine bas</div>'; }
+function pvHTML(c){ const u=S.pv[c.id]; return u?`<video class="pvmain" controls loop playsinline preload="metadata" src="${u}"></video>`:liveBoxHTML(c.id); }
 const CHEV='<span class="chev"><svg width="8" height="14" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
 function clipHTML(c,i){
   return `<details class="clip ${c.include?'':'off'}" data-id="${c.id}" data-text="${esc(c.text)}" ${S.co.has(c.id)?'open':''}>
@@ -565,7 +704,7 @@ function updBottom(){
   const n=$$('.clip .inc:checked').length; $('#act').style.display=$$('.clip').length?'flex':'none';
   $('#selcount').textContent=n+' klip seçili'; $('#renderbtn').disabled=!n||!!curJob; updSummaries();
 }
-function dropPv(el){ delete S.pv[+el.dataset.id]; setPv(el,phEl()); }
+function dropPv(el){ const id=+el.dataset.id, had=S.pv[id]; delete S.pv[id]; if(had||!el.querySelector('.clive')) setPv(el,phEl(id)); else liveClipRefresh(el,true); }
 document.addEventListener('change',async e=>{
   const el=e.target.closest('.clip'); if(!el) return;
   if(e.target.classList.contains('inc')){ el.classList.toggle('off',!e.target.checked); updBottom(); }
@@ -576,6 +715,8 @@ document.addEventListener('change',async e=>{
   }
   if(e.target.classList.contains('txt')) dropPv(el);
 });
+document.addEventListener('input',e=>{ const el=e.target.closest&&e.target.closest('.clip'); if(!el||!e.target.classList.contains('txt')) return;
+  clearTimeout(el._wt); el._wt=setTimeout(()=>liveClipWords(el),450); });
 async function pvJob(ids){
   const all=$$('.clip').map(readClip);
   await api('/api/settings',collect()); await api('/api/clips',{clips:all});
@@ -604,7 +745,7 @@ document.addEventListener('click',async e=>{
         body:JSON.stringify({clip:{id:c.id,start:c.start,end:c.end,text_override:c.text_override},pos:positions[k]})});
       if(!r.ok){const j=await r.json();throw new Error(j.error||'Önizleme hatası')}
       const info=JSON.parse(r.headers.get('X-Klip-Info')||'{}'); const blob=await r.blob();
-      const img=document.createElement('img'); img.src=URL.createObjectURL(blob); setPv(el,img);
+      const img=document.createElement('img'); img.src=URL.createObjectURL(blob); img.title='Canlı önizlemeye dönmek için tıkla'; img.style.cursor='pointer'; img.onclick=()=>setPv(el,phEl(c.id)); setPv(el,img);
       box.querySelector('.pvinfo').textContent=info.note||('Yüz bulunma oranı: %'+Math.round((info.found||0)*100));
     }catch(err){show(err.message,'err')}
     btn.disabled=false; btn.textContent='Başka an';
@@ -795,7 +936,7 @@ function updSummaries(){
 }
 spy();
 
-refresh().then(buildGallery).catch(e=>show('Sunucuya bağlanılamadı: '+e.message,'err'));
+refresh().then(()=>{ buildGallery(); loadLiveWords(); }).catch(e=>show('Sunucuya bağlanılamadı: '+e.message,'err'));
 </script>
 </body>
 </html>

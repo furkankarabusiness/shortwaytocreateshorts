@@ -149,3 +149,16 @@ NOTLAR
   uretilmez). Varsayilan olarak kapalidir.
 - Yuz algilama: OpenCV (Haar). Internet varsa daha saglam olan YuNet modeli
   ilk seferde indirilir.
+
+v0.9.1 - CANLI ONIZLEME
+- Ayarlar > Altyazi stili: kucuk kutucuklar artik canli. Altyazi kelime kelime oynar; boyut, yukseklik,
+  renk, vurgu rengi, satirdaki kelime sayisi ve stil degisince hepsi ANINDA degisir (sunucuya gitmez).
+- Yanindaki buyuk kutu da ayni sekilde canli (klibinin kendi sozleriyle).
+- Her klip kartinda onizleme artik canli: gercek video parcasi, yuz takibi kadrajiyla birlikte ve altyazi ustunde
+  oynar. Kart kapaninca video durur. "Hizli kare" ve "Onizleme videosu" kesin sonuc icin durur.
+- Yazi metnini duzeltince canli altyazi 0.5 sn icinde guncellenir; yakinlastirma/kadraj ayari degisince
+  yuz takibi yolu yeniden alinir.
+- YUMUSAK ZOOM: kisi kameraya yaklasir/uzaklasirsa kadraj da yumusakca yakinlasir/uzaklasir, yuz hep ayni boyda
+  kalir (Ayarlar > Kadraj, kapatilabilir). Yuz boyutu sabitse eskisi gibi sabit kadraj; kucuk dalgalanmalarda
+  kamera "nefes almaz".
+- Duzeltme: kaydirici surukleyip birakirken eski kayit cevabi degeri geri aldirabiliyordu; artik almiyor.

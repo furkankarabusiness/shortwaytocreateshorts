@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import tags as tags_mod
-from . import __version__, bridge, captions, clips as clips_mod, config, gemini, jobs, localai, media, plan, project, render, revise, transcribe, updater, ytdl
+from . import __version__, bridge, captions, clips as clips_mod, config, gemini, jobs, localai, media, plan, project, reframe, render, revise, transcribe, updater, ytdl
 from .common import Cancelled, clean_path, safe_name
 
 STATE = {"project": None, "port": 8765}
@@ -22,7 +22,7 @@ LOCK = threading.RLock()
 
 INT_KEYS = {"clip_count": (1, 20), "min_len": (5, 170), "max_len": (10, 180), "fps": (24, 60),
             "crf": (10, 28), "caption_words": (1, 6), "caption_size": (40, 160), "caption_y": (30, 90)}
-BOOL_KEYS = {"allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto"}
+BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto"}
 CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo"}, "language": {"tr", "en", "auto"},
            "layout": {"crop", "blur"}, "yt_cookies": {"auto", "off", "firefox", "edge", "chrome", "brave"}, "closeness": {"uzak", "orta", "yakin"}, "caption_style": {"vurgulu", "sade", "kutulu", "kalin", "kalin_sari", "minimal", "altin", "kapali"}}
 
@@ -399,7 +399,7 @@ def do_revise(job, proj, settings, items):
 
 
 def _preview_name(proj, c, eff, words):
-    keys = ("layout", "closeness", "zoom", "shift_x", "shift_y", "allow_pad", "caption_style", "caption_size",
+    keys = ("layout", "closeness", "zoom", "shift_x", "shift_y", "allow_pad", "dynamic_zoom", "caption_style", "caption_size",
             "caption_y", "caption_words", "caption_color", "caption_hi_color", "fps")
     blob = json.dumps([c["start"], c["end"], words, {k: eff.get(k) for k in keys}], sort_keys=True, ensure_ascii=False)
     return "p_" + hashlib.sha1(blob.encode("utf-8")).hexdigest()[:14] + ".mp4"
@@ -432,6 +432,54 @@ def do_previewvideo(job, proj, settings, ids):
 
 
 _BG = {}
+
+
+def _clip_from_request(proj, c):
+    clip = {"start": float(c["start"]), "end": float(c["end"]), "text_override": c.get("text_override")}
+    if clip["end"] - clip["start"] < 1:
+        raise ValueError("Klip çok kısa.")
+    stored = next((x for x in proj["clips"] if x["id"] == c.get("id")), None)
+    if stored:
+        clip["ov"] = stored.get("ov")
+    return clip, stored
+
+
+_PLAN_LOCK = threading.Lock()
+
+
+def crop_plan_json(proj, clip, settings):
+    """The camera path of a clip (per frame crop window in source pixels) so the page can show the face-follow live."""
+    fps = int(settings.get("fps", 30))
+    with _PLAN_LOCK:                      # two cards asking at once must not track the same faces twice
+        plan = reframe.get_plan(proj, clip, settings, fps)
+    out = {"kind": plan.kind, "fps": fps, "W": proj["width"], "H": proj["height"], "note": plan.note,
+           "found": round(float(plan.ratio), 2)}
+    if plan.kind == "crop":
+        cw = [round(float(x), 1) for x in plan.cw] if plan.dyn else None
+        out.update({"cw": round(float(plan.cw.max() if plan.dyn else plan.cw), 1), "ch": round(float(plan.ch.max() if plan.dyn else plan.ch), 1),
+                    "cws": cw, "pad": bool(plan.pad),
+                    "xs": [round(float(x), 1) for x in plan.xs], "ys": [round(float(y), 1) for y in plan.ys]})
+    return out
+
+
+def live_words(proj, settings):
+    """Words (times relative to the first word) for the live caption preview: the first clip that has speech, else a sample."""
+    words, sample = [], True
+    if proj:
+        for c in proj.get("clips", []):
+            try:
+                ws = project.clip_words(proj, c, project.effective(settings, c))
+            except Exception:
+                ws = []
+            if len(ws) >= 3:
+                t0 = ws[0]["s"]
+                words = [{"w": w["w"], "s": round(w["s"] - t0, 3), "e": round(w["e"] - t0, 3)} for w in ws[:16]]
+                sample = False
+                break
+    if not words:
+        text = "Bu videoda sana çok önemli bir şey anlatacağım, hazır mısın?"
+        words = [{"w": t, "s": round(i * 0.38, 2), "e": round(i * 0.38 + 0.34, 2)} for i, t in enumerate(text.split())]
+    return {"words": words, "sample": sample}
 
 
 def style_preview(proj, style, settings):
@@ -576,6 +624,7 @@ class Handler(BaseHTTPRequestHandler):
                                        "project": project_json(proj) if proj else None,
                                        "update": updater.check(),
                                        "presets": captions.PRESETS,
+                                       "cap_styles": captions.STYLES,
                                        "busy": bool(jobs.running())})
             if p.startswith("/api/job/"):
                 j = jobs.get(p.rsplit("/", 1)[1])
@@ -583,6 +632,15 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/media/source":
                 proj = _need_project()
                 return self._file(proj["path"])
+            if p == "/api/livewords":
+                with LOCK:
+                    proj = STATE["project"]
+                    return self._json(live_words(proj, config.load_settings()))
+            if p.startswith("/fonts/"):
+                name = os.path.basename(unquote(p[len("/fonts/"):]))
+                if name not in captions._FONT_FILES.values():
+                    return self._err("Bulunamadı.", 404)
+                return self._file(config.FONT_DIR / name)
             if p == "/api/styleprev":
                 st = parse_qs(u.query).get("style", ["kalin"])[0]
                 if st not in CHOICES["caption_style"]:
@@ -667,6 +725,18 @@ class Handler(BaseHTTPRequestHandler):
                 a, b = float(data["start"]), float(data["end"])
                 return self._json({"text": project.clip_text(proj, {"start": a, "end": b},
                                                              config.load_settings())})
+            if p == "/api/clipwords":
+                proj = _need_project()
+                clip, stored = _clip_from_request(proj, data.get("clip") or {})
+                words = project.clip_words(proj, clip, project.effective(config.load_settings(), clip))
+                return self._json({"words": [{"w": w["w"], "s": round(w["s"], 3), "e": round(w["e"], 3)} for w in words],
+                                   "ov": clip.get("ov") or {}})
+            if p == "/api/cropplan":
+                proj = _need_project()
+                if jobs.running():
+                    return self._json({"kind": "none", "busy": True})
+                clip, stored = _clip_from_request(proj, data.get("clip") or {})
+                return self._json(crop_plan_json(proj, clip, project.effective(config.load_settings(), clip)))
             if p == "/api/preview":
                 proj = _need_project()
                 c = data.get("clip") or {}

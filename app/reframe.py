@@ -180,6 +180,8 @@ FACE_Y = 0.40            # face centre, from the top of the 9:16 picture (clear 
 HAAR_BOX = 0.85          # Haar boxes overestimate the face; scale them before sizing the window
 KEY_TOL = 0.020          # keyframes keep the face within +-2% of the window of the exact centre
 KEY_GAP = 0.35           # seconds: minimum distance between two camera keyframes
+ZOOM_DEAD = 0.12         # the face may grow/shrink 12% before the camera starts zooming (no constant breathing)
+ZOOM_SIGMA = 10.0        # zoom follows a heavily smoothed face size (samples at 8/s -> about 1.2 s)
 OVER_X, OVER_Y = 0.12, 0.10   # how far the window may overhang the picture (blur fills it) to keep the face centred
 
 
@@ -257,8 +259,14 @@ def _fill(t_out, ts, vals, valid):
     return np.interp(t_out, ts[valid], vals[valid])
 
 
+def _range_v(total, size, over):
+    """_range for arrays of window sizes."""
+    big = size > total
+    return np.where(big, total - size, -over), np.where(big, 0.0, total - size + over)
+
+
 def plan_camera(samples, n, fps, W, H, face_frac, zoom=1.0, shift_x=0.0, shift_y=0.0,
-                allow_pad=True, face_y=FACE_Y, box_scale=1.0, info=None):
+                allow_pad=True, face_y=FACE_Y, box_scale=1.0, info=None, dynamic=True):
     """Window size follows the face size (so the face is never huge) and a keyframed camera keeps the face
     in the middle of it. The window may leave the picture (blurred fill) when allow_pad is set."""
     cw0, ch0 = base_window(W, H)
@@ -289,6 +297,11 @@ def plan_camera(samples, n, fps, W, H, face_frac, zoom=1.0, shift_x=0.0, shift_y
     tv = ts[valid]
     fxs = _gsmooth(_medfilt(cx[valid]), 1.0)
     fys = _gsmooth(_medfilt(cy[valid]), 1.0)
+    if dynamic and len(tv) >= 16:
+        cws = _adaptive_width(_gsmooth(_medfilt(fw[valid], 7), ZOOM_SIGMA) * float(box_scale), face_w, cw, lo_w, hi_w, can_pad)
+        if cws is not None:
+            return _plan_dynamic(tv, fxs, fys, cws, t_out, W, H, float(shift_x), float(shift_y), float(face_y), can_pad,
+                                 ratio, face_w, info)
     tx_s = fxs - cw / 2.0 + float(shift_x) * cw         # window left edge that puts the face in the middle
     ty_s = fys - float(face_y) * ch + float(shift_y) * ch
     # 2) clamp the target to where the window may be (inside the picture, a little overhang when padding)
@@ -307,6 +320,40 @@ def plan_camera(samples, n, fps, W, H, face_frac, zoom=1.0, shift_x=0.0, shift_y
     pad = bool(cw > W + 1 or ch > H + 1 or xs.min() < -1 or ys.min() < -1
                or (xs + cw).max() > W + 1 or (ys + ch).max() > H + 1)
     return xs, ys, cw, ch, ratio, pad
+
+
+def _adaptive_width(fws, face_w, cw, lo_w, hi_w, can_pad):
+    """Window width per face sample when the person walks towards/away from the camera, else None (fixed window).
+    The face stays at the chosen size: the window follows the face size once it drifts beyond a dead band."""
+    r = np.log(np.maximum(fws, 1e-6) / max(face_w, 1e-6))
+    d = np.sign(r) * np.maximum(0.0, np.abs(r) - ZOOM_DEAD)
+    if np.abs(d).max() < 0.04:
+        return None
+    cws = np.clip(cw * np.exp(d), lo_w, hi_w)
+    if can_pad:
+        cws = np.maximum(cws, np.minimum(fws / MAX_FACE, hi_w))
+    return _gsmooth(cws, ZOOM_SIGMA * 0.6)
+
+
+def _plan_dynamic(tv, fxs, fys, cws, t_out, W, H, sx, sy, face_y, can_pad, ratio, face_w, info):
+    chs = cws * 16.0 / 9.0
+    cxt = fxs + sx * cws                                    # window centre that keeps the face in the middle
+    cyt = fys + (0.5 - face_y) * chs + sy * chs
+    tol = KEY_TOL * float(cws.mean())
+    kx, ky = keyframes(tv, cxt, tol), keyframes(tv, cyt, tol * 16.0 / 9.0)
+    cxo, cyo = _pchip(tv[kx], cxt[kx], t_out), _pchip(tv[ky], cyt[ky], t_out)
+    cw_o = np.interp(t_out, tv, cws)
+    ch_o = cw_o * 16.0 / 9.0
+    ox, oy = (OVER_X * cw_o, OVER_Y * ch_o) if can_pad else (0.0, 0.0)
+    xl, xh = _range_v(W, cw_o, ox)
+    yl, yh = _range_v(H, ch_o, oy)
+    xs, ys = np.clip(cxo - cw_o / 2.0, xl, xh), np.clip(cyo - ch_o / 2.0, yl, yh)
+    if info is not None:
+        info.update(keys_x=len(kx), keys_y=len(ky), face_w=face_w, face_ratio=face_w / float(cw_o.min()), can_pad=can_pad,
+                    zoom_range=(float(cw_o.min()), float(cw_o.max())))
+    pad = bool((cw_o > W + 1).any() or (ch_o > H + 1).any() or xs.min() < -1 or ys.min() < -1
+               or (xs + cw_o).max() > W + 1 or (ys + ch_o).max() > H + 1)
+    return xs, ys, cw_o, ch_o, ratio, pad
 
 
 def _range(total, size, over=0.0):
@@ -345,20 +392,24 @@ class CropPlan:
     kind = "crop"
 
     def __init__(self, xs, ys, cw, ch, W, H, ratio, det_kind, pad=False, info=None):
-        self.xs, self.ys, self.cw, self.ch = xs, ys, cw, ch
+        self.xs, self.ys = xs, ys
+        self.dyn = np.ndim(cw) > 0                    # window size changes with the face size (smooth zoom)
+        self.cw = np.asarray(cw, float) if self.dyn else cw
+        self.ch = np.asarray(ch, float) if self.dyn else ch
+        cw, ch_min = (float(self.cw.max()), float(self.ch.min())) if self.dyn else (cw, ch)
         self.info = info or {}
         self.n = len(xs)
         self.ratio, self.det_kind, self.pad = ratio, det_kind, pad
         x0 = max(0, int(np.floor(xs.min())))
         y0 = max(0, int(np.floor(ys.min())))
-        x1 = min(W, int(np.ceil(xs.max() + cw)))
-        y1 = min(H, int(np.ceil(ys.max() + ch)))
+        x1 = min(W, int(np.ceil((xs + self.cw).max())))
+        y1 = min(H, int(np.ceil((ys + self.ch).max())))
         x0 -= x0 % 2
         y0 -= y0 % 2
         x1 = min(W, x1 + (x1 % 2))
         y1 = min(H, y1 + (y1 % 2))
         self.X0, self.Y0, self.cwid, self.chei = x0, y0, x1 - x0, y1 - y0
-        f = min(1.0, OH / ch)
+        f = min(1.0, OH / ch_min)
         self.Wf = media.even(self.cwid * f) if f < 1 else self.cwid
         self.Hf = media.even(self.chei * f) if f < 1 else self.chei
         self.fx, self.fy = self.Wf / self.cwid, self.Hf / self.chei
@@ -370,7 +421,7 @@ class CropPlan:
             self.note = "Yüz bulunamadı; kadraj ortadan alındı."
         else:
             k = max(self.info.get("keys_x", 0), self.info.get("keys_y", 0))
-            self.note = ("Yüz sürekli ortada tutuldu" + (f" ({k} kamera anahtar karesi)" if k else "")
+            self.note = ("Yüz sürekli ortada tutuldu" + (", yüz boyutu değişince kadraj yumuşakça yakınlaştı/uzaklaştı" if self.dyn else "") + (f" ({k} kamera anahtar karesi)" if k else "")
                          + ("; boşluklar bulanık dolgu ile dolduruldu." if pad else "."))
             if not pad and not self.info.get("can_pad", True) and self.info.get("face_ratio", 0) > MAX_FACE:
                 self.note += (f" Yüz çekimde kameraya çok yakın (kadrajın %{int(self.info['face_ratio'] * 100)}'i); "
@@ -402,7 +453,7 @@ class CropPlan:
     def compose(self, feed, i, out):
         i = min(max(i, 0), self.n - 1)
         wx, wy = (self.xs[i] - self.X0) * self.fx, (self.ys[i] - self.Y0) * self.fy
-        ww, wh = self.cw * self.fx, self.ch * self.fy
+        ww, wh = (self.cw[i] if self.dyn else self.cw) * self.fx, (self.ch[i] if self.dyn else self.ch) * self.fy
         if not self.pad:
             warp_window(feed, wx, wy, ww, wh, out)
             return
@@ -478,8 +529,9 @@ def get_plan(proj, clip, settings, fps, progress=None, cancel=None):
     face_frac = CLOSENESS.get(settings.get("closeness", "orta"), CLOSENESS["orta"])
     sx, sy = float(settings.get("shift_x", 0.0) or 0.0), float(settings.get("shift_y", 0.0) or 0.0)
     pad_ok = bool(settings.get("allow_pad", False))
+    dyn = bool(settings.get("dynamic_zoom", True))
     key = (proj["id"], round(clip["start"], 2), round(clip["end"], 2), fps, round(zoom, 2), layout,
-           face_frac, round(sx, 3), round(sy, 3), pad_ok)
+           face_frac, round(sx, 3), round(sy, 3), pad_ok, dyn)
     if key in _PLANS:
         return _PLANS[key]
     if layout == "blur" and W / float(H) > 0.7:
@@ -489,7 +541,7 @@ def get_plan(proj, clip, settings, fps, progress=None, cancel=None):
         kind = get_detector().kind
         info = {}
         xs, ys, cw, ch, ratio, pad = plan_camera(samples, n, fps, W, H, face_frac, zoom, sx, sy, pad_ok,
-                                                 box_scale=(HAAR_BOX if kind == "haar" else 1.0), info=info)
+                                                 box_scale=(HAAR_BOX if kind == "haar" else 1.0), info=info, dynamic=dyn)
         plan = CropPlan(xs, ys, cw, ch, W, H, ratio, kind, pad, info)
     if len(_PLANS) > 60:
         _PLANS.pop(next(iter(_PLANS)))
