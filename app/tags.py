@@ -246,17 +246,20 @@ def _near_dup(a, b):
     return " " not in fa and " " not in fb and min(len(fa), len(fb)) >= 5 and fa[:6] == fb[:6]
 
 
-def make(words, title="", description="", seeds="", suggester=None, limit=LIMIT, max_tags=MAX_TAGS):
-    """-> {"tags": [...], "src": {tag: "sabit|klip|arama|yazım"}, "chars": int, "mode": "online|offline|yok", "asked": n, "ok": n}"""
+def make(words, title="", description="", seeds="", suggester=None, limit=LIMIT, max_tags=MAX_TAGS, general="", reserved=""):
+    """general: broad Shorts-discovery tags added to every clip (src "genel"); reserved: the tags YouTube Studio already adds by
+    default - they count toward the 500 characters, so room is kept for them, and they are never repeated.
+    -> {"tags": [...], "src": {tag: "sabit|klip|arama|yazım"}, "chars": int, "mode": "online|offline|yok", "asked": n, "ok": n}"""
     picked, src = [], {}
+    res = parse_text(reserved)
 
     def add(tag, why, cap=None, short=True, twin=None):
         t = clean_tag(tag)
         if not t or (short and len(t) > MAX_TAG):
             return False
-        if len(picked) >= (cap or max_tags) or any(_near_dup(t, p) for p in picked if p != twin):
+        if len(picked) >= (cap or max_tags) or any(_near_dup(t, p) for p in picked + res if p != twin):
             return False
-        if tags_len(picked + [t]) > limit:
+        if tags_len(res + picked + [t]) > limit:
             return False
         picked.append(t)
         src[t] = why
@@ -264,6 +267,12 @@ def make(words, title="", description="", seeds="", suggester=None, limit=LIMIT,
 
     for s in parse_text(seeds):
         add(s, "sabit", cap=max_tags + MAX_VARIANTS, short=False)
+
+    ng = 0
+    for g in parse_text(general)[:8]:                         # broad tags for Shorts reach, before the clip's own phrases
+        if add(g, "genel", cap=max_tags + 8, short=False):
+            ng += 1
+    max_tags += ng                                           # general tags do not use up the clip-specific budget
 
     hashtags = re.findall(r"#(\w+)", description or "")
     cands = extract(words, title, hashtags)
@@ -299,7 +308,7 @@ def make(words, title="", description="", seeds="", suggester=None, limit=LIMIT,
             return True
         have = set()
         for p in picked:
-            if src.get(p) != "yazım":
+            if src.get(p) not in ("yazım", "genel"):
                 have |= stems(p)
         return bool(stems(tag) - have)
 
@@ -341,9 +350,9 @@ def make(words, title="", description="", seeds="", suggester=None, limit=LIMIT,
     for t in list(picked):
         if v >= MAX_VARIANTS:
             break
-        if src.get(t) != "sabit" and len(t.split()) <= 2 and fold(t) != tr_lower(t) and add(fold(t), "yazım", cap=max_tags + MAX_VARIANTS, twin=t):
+        if src.get(t) not in ("sabit", "genel") and len(t.split()) <= 2 and fold(t) != tr_lower(t) and add(fold(t), "yazım", cap=max_tags + MAX_VARIANTS, twin=t):
             v += 1
     sug = suggester
     mode = "yok" if sug is None else ("online" if sug.ok else "offline")
-    return {"tags": picked, "src": src, "chars": tags_len(picked), "mode": mode,
+    return {"tags": picked, "src": src, "chars": tags_len(res + picked), "reserved_chars": tags_len(res) if res else 0, "mode": mode,
             "asked": sug.asked if sug else 0, "ok": sug.ok if sug else 0}

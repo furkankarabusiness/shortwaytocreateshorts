@@ -43,7 +43,7 @@ def _sentences(text):
 def _keyword(tags, src=None):
     """First real phrase (not a spelling variant): the thing the clip is about."""
     for t in tags or []:
-        if (src or {}).get(t) in ("yazım", "sabit") or fold(t) in ("klip", "shorts", "short"):
+        if (src or {}).get(t) in ("yazım", "sabit", "genel") or fold(t) in ("klip", "shorts", "short"):
             continue
         if len(t) >= 4:
             return t

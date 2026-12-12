@@ -54,8 +54,10 @@ def _clean_settings(patch):
                 out[k] = v.strip()
         elif k == "notes":
             out[k] = str(v)[:2000]
-        elif k == "tag_seeds":
+        elif k in ("tag_seeds", "tag_general"):
             out[k] = str(v)[:300]
+        elif k == "tag_reserved":
+            out[k] = str(v)[:600]
         elif k == "yt_cookie_file":
             out[k] = str(v).strip().strip('"')[:400]
         else:
@@ -357,10 +359,11 @@ def make_tags(proj, ids, settings, only_missing=False):
             words = [w["w"] for w in project.clip_words(proj, c, project.effective(settings, c))]
         except Exception:
             words = []
-        r = tags_mod.make(words, c.get("title", ""), c.get("description", ""), settings.get("tag_seeds", ""), sug)
+        r = tags_mod.make(words, c.get("title", ""), c.get("description", ""), settings.get("tag_seeds", ""), sug,
+                           general=settings.get("tag_general", ""), reserved=settings.get("tag_reserved", ""))
         with LOCK:
             c["tags"] = r["tags"]
-            c["tags_info"] = {"mode": r["mode"], "ok": r["ok"], "asked": r["asked"], "chars": r["chars"], "src": r["src"]}
+            c["tags_info"] = {"mode": r["mode"], "ok": r["ok"], "asked": r["asked"], "chars": r["chars"], "reserved": r.get("reserved_chars", 0), "src": r["src"]}
             old = c.get("copy") or {}
             cp = copytext.make(c.get("title", ""), c.get("description", ""), c.get("hook", ""), " ".join(words), r["tags"], r["src"])
             if old.get("edited"):                       # what the user typed by hand stays

@@ -120,6 +120,8 @@ DEFAULTS = {
     "dynamic_zoom": True,          # the window follows the face size (person walks closer/away) with a slow zoom
     "allow_pad": False,            # True: open space above/below/sides and fill it with a blurred background
     "tag_seeds": "",               # fixed tags added to every clip first; empty: YouTube's own upload defaults already add them
+    "tag_general": "shorts, youtube shorts, keşfet, kısa video, shorts vlog, günlük vlog",   # broad tags for Shorts reach, added first
+    "tag_reserved": "",            # tags YouTube Studio adds by default (counted in the 500 characters, never repeated)
     "tag_auto": True,              # make the YouTube tags as soon as a clip is ready
     "auto_clear_old": True,        # opening another video clears the previous video's clips from the tool (files stay on disk)
     "zoom": 1.0,

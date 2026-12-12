@@ -202,6 +202,7 @@ details.clip>summary:hover{background:rgba(255,255,255,.16)}
 .ocard .name{font-size:12.5px;margin:7px 0;word-break:break-word}
 .cpbox{margin:10px 0 0;border-top:1px solid var(--hair);padding-top:9px}.cpbox .cptop{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600;margin-top:4px}
 .cpbox input.cptitle{width:100%;margin:6px 0 4px;font-size:13px}.cpbox textarea{width:100%;margin:6px 0 4px;font-size:12.5px;line-height:1.4}.cpbox button{padding:5px 12px;font-size:12.5px}.cpbox .cpcount{font-weight:500;color:var(--muted)}.cpbox .cpcount.over{color:var(--danger);font-weight:700}.cpbox .cprow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.qrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0 2px}.qrow button{padding:4px 11px;font-size:12.5px}
 .tgbox{margin:10px 0 4px;border-top:1px solid var(--hair);padding-top:9px}
 .tgbox .tgtop{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600}
 .tgbox textarea{width:100%;margin:6px 0;font-size:12.5px;line-height:1.4}
@@ -340,6 +341,20 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
         <button class="jb" id="pvall">Seçililer için önizleme videosu</button>
       </div>
       <div class="note" id="pvnote" style="display:none;margin:0 0 4px">Önizleme küçük ve hızlı bir kopyadır (kalitesi bilerek düşük); gerçek klip 60 fps ve yüksek kalitedir.</div>
+      <details class="sub tagset" id="tagset">
+        <summary><b>Etiket ayarları</b> <span class="muted">· her klibi açınca “Altyazı metni”nin altında etiketler çıkar</span></summary>
+        <div style="padding:8px 0">
+        <label>Shorts keşfi için genel etiketler (her klibe önce bunlar eklenir, virgülle ayır)</label>
+        <input type="text" data-k="tag_general" style="width:100%" placeholder="shorts, keşfet, ...">
+        <label style="margin-top:8px">YouTube Studio yükleme varsayılanlarımdaki etiketler (aynen yapıştır; 500 karakterden düşülür, tekrar edilmez)</label>
+        <textarea data-k="tag_reserved" rows="2" style="width:100%" placeholder="Vlog, Vlogger, Günlük Vlog, ..."></textarea>
+        <label style="margin-top:8px">Ek sabit etiket (genelde boş)</label>
+        <input type="text" data-k="tag_seeds" style="width:100%" placeholder="boş">
+        <div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" data-k="tag_auto"> <span>Klibi açınca etiketleri otomatik üret</span></label>
+          <button id="tgall">Hepsi için üret / yenile</button><span class="muted" id="tgallstat"></span></div>
+        <div class="note" style="margin:8px 0 0">YouTube tüm etiketleri toplam 500 karakter sayar. Varsayılan etiketlerin yer kaplıyorsa buraya yaz; araç kalan yere sığdırır. Genel etiketler Shorts'u doğru kitleye göstermek içindir; klibe özel olanlar klibin gerçekte söylediklerinden çıkar. Konuyla ilgisiz etiket koymak YouTube kurallarına aykırıdır; genel liste yalnızca içeriğine uyan kavramlardan oluşsun.</div>
+        </div>
+      </details>
       <div id="clips"></div>
       <div id="clipsempty" class="empty">Henüz klip yok. Bir video seçip “Yazıya dök ve en iyi anları bul”a bas.</div>
     </div>
@@ -352,12 +367,6 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
     <div class="body">
       <div class="row"><button id="reveal">Klasörü aç</button><span class="muted" id="outdir"></span></div>
       <div class="note" style="margin:10px 0 0">Beğenmediğin videoları işaretle, aşağıya ne değişsin yaz, “Revize et”e bas. Sadece o klipler yeniden yapılır; diğerleri aynı kalır. Silmek için işaretleyip “Seçilenleri sil”e bas.</div>
-      <div class="row" style="margin:12px 0 4px"><b>Başlık, açıklama ve etiketler</b>
-        <button id="tgall">Hepsi için üret / yenile</button><span class="muted" id="tgallstat"></span></div>
-      <div class="row" style="gap:8px;margin:4px 0 6px"><span class="muted">Ek sabit etiket (boş bırak: YouTube yükleme varsayılanların zaten ekleniyor):</span>
-        <input type="text" data-k="tag_seeds" style="flex:1;min-width:180px" placeholder="boş" title="Virgülle ayır. YouTube Studio yükleme varsayılanlarında olan etiketleri buraya yazmana gerek yok.">
-        <label class="check"><input type="checkbox" data-k="tag_auto"> <span>Klip hazır olunca otomatik üret</span></label></div>
-      <div class="note" style="margin:0 0 10px">Başlık ve açıklama klibin kendi başlığından ve konuşmasından kurulur (anahtar kelime ilk satırda, #Shorts ve birkaç hashtag ile). Etiketler klibin gerçekte söylediklerinden çıkar, YouTube'un kendi arama önerileriyle doğrulanır. YouTube'a göre etiketlerin keşfe etkisi azdır; asıl etki başlık, ilk 2 saniye ve izlenme süresindedir. Yine de yanlış yazılan isimler ve arama ifadeleri için faydalıdır.</div>
       <div class="outs" id="outs"></div>
       <div class="row" style="margin-top:14px"><b>Yükleme planı</b>
         <select id="planpd"><option value="1">günde 1</option><option value="2">günde 2</option><option value="3">günde 3</option></select>
@@ -555,7 +564,7 @@ document.addEventListener('input',e=>{
       if(pr){ for(const kk in pr){ const el=document.querySelector('[data-k="'+kk+'"]'); if(el) el.value=pr[kk]; }
         $('#sv').textContent=document.querySelector('[data-k="caption_size"]').value; $('#yv').textContent=document.querySelector('[data-k="caption_y"]').value+'%'; }
       S.settings.caption_style=e.target.value; markGallery(); }
-    if(!['notes','out_dir','hints','fixes','tag_seeds','tag_auto','auto_clear_old'].includes(k)&&e.target.id!=='gkey') clearPv();
+    if(!['notes','out_dir','hints','fixes','tag_seeds','tag_general','tag_reserved','tag_auto','auto_clear_old'].includes(k)&&e.target.id!=='gkey') clearPv();
     if(PLAN_KEYS.includes(k)) liveReplanSoon();
     S.edits=(S.edits||0)+1; queueSave();
   }
@@ -677,6 +686,7 @@ function clipHTML(c,i){
      ${c.cover_at!=null?`<div class="muted" style="margin:4px 0">Kapak karesi önerisi: videodaki ${c.cover_at} sn</div>`:''}
      <label>Altyazı metni (hataları burada düzelt)</label>
      <textarea class="txt" rows="4">${esc(c.text_override||c.text)}</textarea>
+     ${tagBoxHTML(c.id)}
      <div class="srcwrap"></div>
     </div>
     <div class="pvbox">${pvHTML(c)}<button class="pvvbtn jb">▶ Önizleme videosu</button><button class="pvbtn">Hızlı kare</button><span class="muted pvinfo"></span></div>
@@ -691,7 +701,7 @@ function renderClips(){
   $('#clipbar').style.display=cl.length?'flex':'none'; $('#pvnote').style.display=cl.length?'block':'none';
   $('#clipsempty').style.display=cl.length?'none':'block';
   $('#clipsempty').textContent=S.project?(S.project.transcribed?'Henüz klip yok. “Yazıya dök ve en iyi anları bul”a bas; bu video daha önce yazıya dökülmüş, sadece klip seçimi yapılır.':'Henüz klip yok. “Yazıya dök ve en iyi anları bul”a bas.'):'Henüz klip yok. Önce yukarıdan bir video seç.';
-  $$('.clip').forEach(updDur); updBottom(); updToggleAll();
+  $$('.clip').forEach(updDur); $$('.tgtxt').forEach(autosize); updBottom(); updToggleAll(); autoTags();
 }
 function updDur(el){ const a=+el.querySelector('.st').value,b=+el.querySelector('.en').value;
   el.querySelector('.dur').textContent='Süre: '+(b-a).toFixed(1)+' sn';
@@ -768,15 +778,18 @@ $('#renderbtn').onclick=async()=>{
 // ---------- outputs + revise
 const TAGS=[['uzaklastir','Yüzü uzaklaştır'],['yaklastir','Yüzü yaklaştır'],['sola','Kişiyi sola al'],['saga','Kişiyi sağa al'],['yukari','Kişiyi yukarı al'],['asagi','Kişiyi aşağı al'],['alt_kucult','Altyazıyı küçült'],['alt_buyut','Altyazıyı büyüt'],['alt_yukari','Altyazıyı yukarı al'],['alt_asagi','Altyazıyı aşağı al'],['reset','Bu klibin değişikliklerini sıfırla']];
 $('#tags').innerHTML=TAGS.map(([k,n])=>`<button class="tg" data-tag="${k}">${n}</button>`).join('');
+const resTags=()=>parseTags((S.settings&&S.settings.tag_reserved)||'');
+const totLen=a=>tagLen(resTags().concat(a));
 const tagLen=a=>a.reduce((n,t)=>n+t.length+(t.includes(' ')?2:0),0)+Math.max(0,a.length-1);
 const parseTags=t=>{const seen=new Set(),o=[];(t||'').split(/[,\n;]/).forEach(x=>{x=x.replace(/[<>#,"]/g,' ').replace(/\s+/g,' ').trim();const k=x.toLocaleLowerCase('tr');if(x&&!seen.has(k)){seen.add(k);o.push(x)}});return o};
 const clipById=id=>((S.project&&S.project.clips)||[]).find(c=>c.id===id);
 function tagInfoText(c){
   const i=c&&c.tags_info; if(!c||!(c.tags||[]).length) return 'Henüz üretilmedi.';
-  if(i&&i.mode==='online') return `Klibin konuşmasından + YouTube arama önerileriyle (${i.ok} arama).`;
-  if(i&&i.mode==='offline') return 'İnternete ulaşılamadı; sadece klibin konuşmasından üretildi. Yenile\'ye basınca tekrar dener.';
+  const rn=resTags().length, g=i&&i.src?Object.values(i.src).filter(x=>x==='genel').length:0, extra=(g?` ${g} genel etiket.`:'')+(rn?` Varsayılan ${rn} etiketin yeri düşüldü.`:'');
+  if(i&&i.mode==='online') return `Klibin konuşmasından + YouTube arama önerileriyle (${i.ok} arama).${extra}`;
+  if(i&&i.mode==='offline') return 'İnternete ulaşılamadı; sadece klibin konuşmasından üretildi.'+extra+' Yenile\'ye basınca tekrar dener.';
   if(i&&i.mode==='elle') return 'Elle düzenlendi.';
-  return 'Klibin konuşmasından üretildi.';
+  return 'Klibin konuşmasından üretildi.'+extra;
 }
 function copyBoxHTML(cid){
   const c=clipById(cid)||{}, cp=c.copy||{};
@@ -795,14 +808,14 @@ function paintCopy(cid){
 }
 function tagBoxHTML(cid){
   const c=clipById(cid)||{}; const list=c.tags||[];
-  return copyBoxHTML(cid)+`<div class="tgbox" data-cid="${cid}"><div class="tgtop"><span>YouTube etiketleri</span><span class="tgcount">${tagLen(list)}/500</span></div>
+  return `<div class="tgbox" data-cid="${cid}"><div class="tgtop"><span>YouTube etiketleri (Studio > Etiketler kutusuna)</span><span class="tgcount">${totLen(list)}/500</span></div>
     <textarea class="tgtxt" rows="3" spellcheck="false" placeholder="Etiketler burada görünecek">${esc(list.join(', '))}</textarea>
-    <div class="tgrow"><button class="tgcopy">Kopyala</button><button class="tgnew">Yenile</button><span class="tgstat">${esc(tagInfoText(c))}</span></div></div>`;
+    <div class="tgrow"><button class="tgcopy">Kopyala</button><button class="tgnew">Yenile</button><span class="tgstat">${esc(tagInfoText(c))}</span></div></div>`+copyBoxHTML(cid);
 }
 function autosize(ta){ ta.style.height='auto'; ta.style.height=(ta.scrollHeight+2)+'px'; }
 function tagBox(cid){ return document.querySelector(`.tgbox[data-cid="${cid}"]`); }
 function updTagCount(box){
-  const n=tagLen(parseTags(box.querySelector('.tgtxt').value)); const el=box.querySelector('.tgcount');
+  const n=totLen(parseTags(box.querySelector('.tgtxt').value)); const el=box.querySelector('.tgcount');
   el.textContent=n+'/500'; el.classList.toggle('over',n>500); autosize(box.querySelector('.tgtxt'));
 }
 function paintTags(cid){
@@ -825,7 +838,7 @@ function outCard(f,newest){
     <video controls preload="metadata" src="${f.url}"></video>
     <div class="name muted">${f.note?esc(f.note)+'<br>':''}${(f.size/1048576).toFixed(1)} MB</div>
     <a href="${f.url}?dl=1" download="${esc(f.name)}"><button>İndir</button></a>
-    ${f.clip_id!=null?tagBoxHTML(f.clip_id):''}
+    ${f.clip_id!=null?`<div class="qrow" data-cid="${f.clip_id}"><span class="muted">Kopyala:</span><button class="qcopy" data-f="tags">Etiketler</button><button class="qcopy" data-f="title">Başlık</button><button class="qcopy" data-f="desc">Açıklama</button><span class="muted qstat"></span></div>`:''}
     ${newest.olds&&newest.olds.length?`<details class="sub tight"><summary class="muted">Eski sürümler (${newest.olds.length})</summary>${newest.olds.map(o=>`<div class="muted" style="margin:4px 0">v${o.ver} · ${esc(o.note||'')} · <a href="${o.url}" target="_blank">izle</a> · <a href="${o.url}?dl=1" download="${esc(o.name)}">indir</a></div>`).join('')}</details>`:''}
   </div>`;
 }
@@ -836,14 +849,22 @@ function renderOuts(){
   o.forEach(f=>{ if(f.clip_id==null){stray.push(f);return} if(!by[f.clip_id]){by[f.clip_id]=[];order.push(f.clip_id)} by[f.clip_id].push(f); });
   const cards=order.map(id=>{ const v=by[id].sort((a,b)=>b.ver-a.ver); return outCard(v[0],{olds:v.slice(1)}); });
   stray.forEach(f=>cards.push(outCard(f,{})));
-  $('#outs').innerHTML=cards.join(''); $$('.tgtxt').forEach(autosize);
+  $('#outs').innerHTML=cards.join('');
   $('#rvpanel').style.display=order.length?'block':'none'; updRv();
-  if(S.settings.tag_auto!==false){
-    const need=order.filter(id=>{ const c=clipById(id), k=S.project.id+':'+id; return c&&!((c.tags&&c.tags.length)&&c.copy)&&!S.tagTried.has(k); });
-    need.forEach(id=>S.tagTried.add(S.project.id+':'+id));
-    if(need.length) genTags(need,true);
-  }
 }
+function autoTags(){
+  if(!S.project||S.settings.tag_auto===false) return;
+  const need=[...S.co].filter(id=>{ const c=clipById(id), k=S.project.id+':'+id; return c&&!((c.tags&&c.tags.length)&&c.copy)&&!S.tagTried.has(k); });
+  need.forEach(id=>S.tagTried.add(S.project.id+':'+id));
+  if(need.length) genTags(need,true);
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('.qcopy'); if(!b) return; const row=b.closest('.qrow'), c=clipById(+row.dataset.cid)||{}, cp=c.copy||{};
+  const txt=b.dataset.f==='tags'?(c.tags||[]).join(', '):((b.dataset.f==='title'?cp.title:cp.desc)||'');
+  if(!txt){ row.querySelector('.qstat').textContent='Henüz üretilmedi; klip kartını açıp bekle.'; return; }
+  try{ await navigator.clipboard.writeText(txt); }catch(_){ const t=document.createElement('textarea'); t.value=txt; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+  row.querySelector('.qstat').textContent='Kopyalandı.';
+});
 function updRv(){ const n=S.rv.size; $('#rvcount').textContent=n?`· ${n} video seçili`:'· önce yukarıdan video seç'; }
 document.addEventListener('change',e=>{
   if(!e.target.classList.contains('rvsel')) return;
@@ -862,14 +883,14 @@ $('#rvdel').onclick=async()=>{
   }catch(e){ show(e.message,'err'); await refresh(); }
 };
 $('#rvall').onclick=e=>{ e.preventDefault(); const ids=$$('.ocard[data-cid]:not([data-cid=""])').map(c=>+c.dataset.cid); const all=ids.every(i=>S.rv.has(i)); ids.forEach(i=>all?S.rv.delete(i):S.rv.add(i)); renderOuts(); };
-$('#outs').addEventListener('input',e=>{ if(e.target.classList.contains('tgtxt')) updTagCount(e.target.closest('.tgbox'));
+document.addEventListener('input',e=>{ if(e.target.classList.contains('tgtxt')) updTagCount(e.target.closest('.tgbox'));
   const cb=e.target.closest('.cpbox'); if(cb){ cb.querySelector('.cpn1').textContent=cb.querySelector('.cptitle').value.length+'/100'; cb.querySelector('.cpn2').textContent=cb.querySelector('.cpdesc').value.length; autosize(cb.querySelector('.cpdesc')); } });
-$('#outs').addEventListener('change',async e=>{
+document.addEventListener('change',async e=>{
   const cb=e.target.closest('.cpbox'); if(!cb||!(e.target.classList.contains('cptitle')||e.target.classList.contains('cpdesc'))) return;
   const id=+cb.dataset.cid, f=e.target.classList.contains('cptitle')?'title':'desc';
   try{ const r=await api('/api/tagsave',{id,field:f,text:e.target.value}); const c=clipById(id); if(c) c.copy=r.copy; cb.querySelector(f==='title'?'.cpstat1':'.cpstat2').textContent='Kaydedildi.'; }catch(err){ cb.querySelector('.cpstat2').textContent=err.message; }
 });
-$('#outs').addEventListener('click',async e=>{
+document.addEventListener('click',async e=>{
   const cb=e.target.closest('.cpbox'); if(!cb) return; const id=+cb.dataset.cid;
   const cp=e.target.closest('.cpcopy'), pk=e.target.closest('.cppick');
   if(cp){ const f=cp.dataset.f, el=cb.querySelector(f==='title'?'.cptitle':'.cpdesc'); if(!el.value.trim()){ cb.querySelector('.cpstat2').textContent='Kopyalanacak metin yok.'; return; }
@@ -877,18 +898,18 @@ $('#outs').addEventListener('click',async e=>{
     cb.querySelector(f==='title'?'.cpstat1':'.cpstat2').textContent='Kopyalandı.'; }
   if(pk){ try{ const r=await api('/api/tagsave',{id,field:'pick'}); const c=clipById(id); if(c) c.copy=r.copy; paintCopy(id); }catch(err){ cb.querySelector('.cpstat2').textContent=err.message; } }
 });
-$('#outs').addEventListener('change',async e=>{
+document.addEventListener('change',async e=>{
   if(!e.target.classList.contains('tgtxt')) return;
   const box=e.target.closest('.tgbox'), id=+box.dataset.cid;
   try{ const r=await api('/api/tagsave',{id,text:e.target.value}); const c=clipById(id); if(c){ c.tags=r.tags; c.tags_info={mode:'elle'}; }
     box.querySelector('.tgstat').textContent='Kaydedildi (elle düzenlendi).'; updTagCount(box); }catch(err){ box.querySelector('.tgstat').textContent=err.message; }
 });
-$('#outs').addEventListener('click',async e=>{
+document.addEventListener('click',async e=>{
   const cp=e.target.closest('.tgcopy'), nw=e.target.closest('.tgnew');
   if(cp){
-    const box=cp.closest('.tgbox'), ta=box.querySelector('.tgtxt'), list=parseTags(ta.value), n=tagLen(list);
+    const box=cp.closest('.tgbox'), ta=box.querySelector('.tgtxt'), list=parseTags(ta.value), n=totLen(list);
     if(!list.length){ box.querySelector('.tgstat').textContent='Kopyalanacak etiket yok.'; return; }
-    if(n>500 && !confirm(`Bu liste ${n} karakter. YouTube 500'den fazlasını kabul etmez; yine de kopyalansın mı?`)) return;
+    if(n>500 && !confirm(`Varsayılan etiketlerinle birlikte ${n} karakter oluyor. YouTube 500'den fazlasını kabul etmez; yine de kopyalansın mı?`)) return;
     try{ await navigator.clipboard.writeText(list.join(', ')); }catch(_){ ta.select(); document.execCommand('copy'); }
     box.querySelector('.tgstat').textContent='Kopyalandı. YouTube Studio > Etiketler kutusuna yapıştır.';
   }
@@ -947,7 +968,7 @@ function spy(){ spyT=null; let cur='s1'; for(const id of SEC){ const el=$('#'+id
   $$('#nav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===cur)); }
 addEventListener('scroll',()=>{ if(!spyT) spyT=requestAnimationFrame(spy); },{passive:true}); addEventListener('resize',spy);
 document.addEventListener('toggle',e=>{ const el=e.target; if(!el.classList||!el.classList.contains('clip')) return;
-  const id=+el.dataset.id; if(el.open) S.co.add(id); else S.co.delete(id); updToggleAll(); },true);
+  const id=+el.dataset.id; if(el.open){ S.co.add(id); autoTags(); $$('.tgtxt,.cpdesc').forEach(autosize); } else S.co.delete(id); updToggleAll(); },true);
 $('#toggleall').onclick=()=>{ const all=$$('.clip'); const open=!all.every(c=>c.open); all.forEach(c=>c.open=open); updToggleAll(); };
 $('#selall').onclick=()=>setSel(true); $('#selnone').onclick=()=>setSel(false);
 function setSel(v){ $$('.clip').forEach(c=>{ c.querySelector('.inc').checked=v; c.classList.toggle('off',!v); }); updBottom(); }

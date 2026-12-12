@@ -170,3 +170,11 @@ v0.9.2 - BASLIK/ACIKLAMA ONERISI VE TERTEMIZ YENI VIDEO
 - Yeni video acinca ONCEKI TUM videolarin klip listesi, hazir videolar, etiket ve yukleme plani araçtan temizlenir.
   Klasorlerdeki dosyalara dokunulmaz.
 
+v0.9.3 - ETIKETLER KLIP KARTINDA, SHORTS KESFI ICIN GENEL ETIKETLER
+- YouTube etiketleri kutusu artik klibi actiginda "Altyazi metni"nin hemen altinda. Altinda baslik/aciklama onerisi var.
+  Hazir video kartinda sadece Kopyala dugmeleri (Etiketler / Baslik / Aciklama) kaldi.
+- Her klibe once "genel etiketler" (shorts, youtube shorts, kesfet...) eklenir, sonra klibin kendi konusundan etiketler gelir.
+  Genel listeyi "Etiket ayarlari"ndan degistirebilirsin.
+- "YouTube yukleme varsayilanlarimdaki etiketler" kutusuna Studio'daki varsayilanlari yapistir: 500 karakterden dusulur,
+  tekrar edilmez, kalan yere sigdirilir.
+
