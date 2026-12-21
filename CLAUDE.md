@@ -3,7 +3,7 @@
 Kullanıcı Türkçe konuşur. **Cevapları kısa, sade Türkçe yaz.** Hata görünce yorulabiliyor; uzun teknik açıklama yerine "ne oldu, ne yaptım, ne yapması gerek" de.
 
 ## Bu proje ne?
-Uzun yatay vloglardan seri dikey YouTube Shorts klipleri çıkaran, **kişisel kullanım için yerel bir araç**. Kullanıcı Windows PC'de (PowerShell 5.1, **Google Chrome**) çalıştırır. Docker yok. Sürüm: `app/__init__.py` (şu an 0.12.0). Uygulama içi güncelleyici bu depodan çeker ("Yeni sürüm var → Güncelle"), yani ZIP'i tekrar indirmeye gerek yoktur.
+Uzun yatay vloglardan seri dikey YouTube Shorts klipleri çıkaran, **kişisel kullanım için yerel bir araç**. Kullanıcı Windows PC'de (PowerShell 5.1, **Google Chrome**) çalıştırır. Docker yok. Sürüm: `app/__init__.py` (şu an 0.12.1). Uygulama içi güncelleyici bu depodan çeker ("Yeni sürüm var → Güncelle"), yani ZIP'i tekrar indirmeye gerek yoktur.
 
 Akış: video seç (dosya ya da YouTube linki) → yazıya dök → en iyi anları bul → klip kartlarında başlık/açıklama/altyazı düzelt → canlı önizleme → oluştur (60 fps) → revize → yükleme planı.
 

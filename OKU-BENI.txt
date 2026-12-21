@@ -212,3 +212,6 @@ v0.12.0
 - Planlama KAPALI: her şey özel taslak. İstersen Ayrıntılar'dan açarsın (07:00 ve 17:00).
 - Ses seviyesi her klipte aynı (yayın standardı).
 - İlk 2,5 saniyede ekranda başlık yazısı: varsayılan olarak her iki klipten birinde (Ayrıntılar'dan değiştirilir).
+
+v0.12.1
+- Açıklamada en fazla 3 hashtag; klibin konusuna göre seçilir (spor, araba, yemek, iş, gezi).

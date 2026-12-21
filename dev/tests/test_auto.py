@@ -154,7 +154,7 @@ st = auto.load_state()
 check("'1 deneme klibi' uploads exactly one", r["uploaded"] == 1 and len(rec["meta"]) == 1 and st["uploads"][0]["kind"] == "elle", r)
 m0 = rec["meta"][0]
 check("trial clip: private draft with tags, CAPITAL title, plain hashtags", m0["status"]["privacyStatus"] == "private" and "publishAt" not in m0["status"] and m0["snippet"]["tags"]
-      and m0["snippet"]["title"] == auto.tr_upper(m0["snippet"]["title"]) and m0["snippet"]["description"] == "#vlog #günlükvlog #türkçevlog", m0)
+      and m0["snippet"]["title"] == auto.tr_upper(m0["snippet"]["title"]) and m0["snippet"]["description"] == "#vlog #yemek #günlükvlog", m0)
 check("general Shorts tags are on the uploaded video", "shorts" in [x.lower() for x in m0["snippet"]["tags"]], m0["snippet"]["tags"])
 check("auto mode renders FULL-frame crops: no blur layout, no padding, clip-level blur override removed",
       _render_seen and all(l == "crop" and a is False and all("layout" not in o and "allow_pad" not in o for o in ovs) for l, a, ovs in _render_seen), _render_seen)

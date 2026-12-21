@@ -240,6 +240,27 @@ def pick_title(c, sentences=()):
     return best[:100]
 
 
+_TOPICS = (                       # matched on folded text (no Turkish accents), at the start of a word
+    ("#spor", r"spor|antrenman|fitness|gym\b|kosu|agirlik|protein|salonda"),
+    ("#araba", r"araba|arac\b|aracim|surus|vites|ehliyet|benzin|lastik"),
+    ("#yemek", r"yemek|kahve|kahvalti|mutfak|tarif|pisir|restoran"),
+    ("#işhayatı", r"mesai|ofis|issiz|isten\b|patron|maas"),
+    ("#gezi", r"tatil|gezi|yolculuk|ucak|sehir|yayla|kamp\b|deniz|dag(a|da|i)?\b"),
+)
+
+
+def topic_hashtags(title, sentences=()):
+    """At most two topic hashtags: the title says it, or it comes up at least twice in what is said."""
+    head, said = _fold(title), _fold(" ".join(sentences))
+    scored = []
+    for tag, pat in _TOPICS:
+        rx = r"\b(?:" + pat + ")"
+        n = 2 * len(re.findall(rx, head)) + len(re.findall(rx, said))
+        if n >= 2:
+            scored.append((n, tag))
+    return [t for _, t in sorted(scored, key=lambda x: -x[0])[:2]]
+
+
 def build_meta(c, source, sentences=(), upper=True, desc="", hashtags="", base_tags=()):
     """Title from the clip; description = the channel's usual text plus a few hashtags (nothing machine-written);
     tags = the channel's usual tags first, then the clip's own, within YouTube's 500 characters."""
@@ -251,7 +272,10 @@ def build_meta(c, source, sentences=(), upper=True, desc="", hashtags="", base_t
         h = h.strip().lstrip("#")
         if h and "#" + h not in marks:
             marks.append("#" + h)
-    text = "\n\n".join(x for x in ((desc or "").strip(), " ".join(marks[:5])) if x)
+    # only three hashtags show above the title: the first of the user's, then what this clip is about, then the rest
+    found = [t for t in topic_hashtags(title, sentences) if t not in marks]
+    marks = (marks[:1] + found + marks[1:])[:3]
+    text = "\n\n".join(x for x in ((desc or "").strip(), " ".join(marks)) if x)
     tags = list(base_tags)
     seen = {_fold(t) for t in tags}
     for t in c.get("tags") or []:

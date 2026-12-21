@@ -163,5 +163,13 @@ check("title on screen for every other short", [bool(e.get("hook_title")) for e 
 r_ = subprocess.run([_media.ff(), "-hide_banner", "-i", u[0]["file"], "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True)
 lufs = [float(v) for v in _re.findall(r"I:\s+(-?[\d.]+) LUFS", r_.stderr)]
 check("loudness brought to about -14 LUFS", bool(lufs) and -17 < lufs[-1] < -11, lufs[-1:])
+# hashtags follow the topic, three at most
+H = "#vlog #günlükvlog #türkçevlog"
+d = auto.build_meta({"title": "Spor salonunda ilk gün"}, {"title": "x"}, ["Bugün antrenman çok iyiydi."], hashtags=H)[1]
+check("sport clip gets #spor, still three", d == "#vlog #spor #günlükvlog", d)
+d = auto.build_meta({"title": "Bak ne oldu"}, {"title": "x"}, ["İşte böyle bir gün.", "Yedi kişi geldik."], hashtags=H)[1]
+check("no topic: the user's own three", d == H, d)
+check("one passing word is not a topic", auto.topic_hashtags("Bak ne oldu", ["Sonra kahve içtik."]) == [])
+check("car clip", auto.topic_hashtags("Arabaya veda", ["Vites bozuldu."]) == ["#araba"])
 print("\nFAILED:" if FAIL else "\nALL PASS", FAIL if FAIL else "")
 sys.exit(1 if FAIL else 0)
