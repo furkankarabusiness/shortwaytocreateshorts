@@ -3,14 +3,14 @@ SRC = "/home/claude/KlipAtolyesi"; INST = "/tmp/inst/KlipAtolyesi"; WEB = "/tmp/
 shutil.rmtree("/tmp/inst", ignore_errors=True); shutil.rmtree(WEB, ignore_errors=True)
 shutil.copytree(SRC, INST, ignore=shutil.ignore_patterns("__pycache__", "veri", "Klipler"))
 os.makedirs(WEB)
-# "remote repo": version 0.10.0, new file, changed requirements, plus malicious paths that must be skipped
+# "remote repo": version 0.11.0, new file, changed requirements, plus malicious paths that must be skipped
 with zipfile.ZipFile(WEB + "/repo.zip", "w") as z:
     for d, _, fs in os.walk(SRC):
         for f in fs:
             p = os.path.join(d, f); rel = os.path.relpath(p, SRC)
             if "__pycache__" in rel or rel.startswith(("veri", "Klipler")) or f == "ayarlar.json": continue
             data = open(p, "rb").read()
-            if rel == "app/__init__.py": data = data.replace(b"0.10.0", b"9.9.9")
+            if rel == "app/__init__.py": data = data.replace(b"0.11.0", b"9.9.9")
             if rel == "requirements.txt": data += b"# deneme\n"
             if rel == "baslat.bat": data += b"REM degisti\r\n"
             z.writestr("klip-main/" + rel, data)
@@ -25,7 +25,7 @@ os.makedirs(INST + "/veri"); open(INST + "/ayarlar.json", "w").write('{"gemini_k
 open(INST + "/veri/video.txt", "w").write("benim verim")
 bat_before = open(INST + "/baslat.bat", "rb").read()
 
-env = dict(os.environ, NO_PROXY="127.0.0.1", KLIP_NO_BROWSER="1", PYTHONUTF8="1",
+env = dict(os.environ, NO_PROXY="127.0.0.1", KLIP_NO_BROWSER="1", KLIP_NO_UPDATE="1", PYTHONUTF8="1",
            KLIP_UPDATE_VERSION_URL="http://127.0.0.1:9098/raw/app/__init__.py",
            KLIP_UPDATE_ZIP_URL="http://127.0.0.1:9098/repo.zip")
 web = subprocess.Popen([sys.executable, "-m", "http.server", "9098", "--bind", "127.0.0.1", "--directory", WEB],

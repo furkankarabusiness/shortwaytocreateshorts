@@ -188,3 +188,12 @@ v0.10.0 - OTOMATIK MOD + SHORTS MANTIGI
 - Klip secimi Shorts mantigina gore: ilk 1-3 saniye vurucu, 20-40 sn, tek fikir, bos giris/dolgu cezali.
 - Ayarlar > Otomatik mod: kanal linki, hic kullanilmayacak videolar, gunluk/haftalik sayi, klip suresi.
 - Yeni dosyalar: otomatik-giris.bat, otomatik-deneme.bat, otomatik-calistir.bat, otomatik-kur.bat, otomatik-kaldir.bat
+
+v0.11.0 - KENDI KENDINE GUNCELLEME, MASAUSTU IKONU, PAZAR SETI
+- Arac acilirken kendini gunceller; "Guncelle" demene gerek yok. (Bu surume gecmek icin SON BIR KEZ "Guncelle"ye bas.)
+- Masaustune "Klip Atolyesi" ikonu konur; cift tiklayinca siyah pencere olmadan acilir. Kapatmak icin sayfanin altinda "Araci kapat".
+- Yeni "Otomatik" bolumu (ustteki dugme): 1) Google dosyasini sec 2) YouTube'a baglan 3) 1 deneme klibi ya da haftalik set 4) Her pazar kendin yap.
+  .bat dosyasi gerekmiyor.
+- Haftada bir set: her pazar 14 klip (her biri farkli videodan) ozel yuklenir. Basliklar BUYUK HARF.
+- Hic kullanilmayacak videolar listesi hazir geliyor.
+- YouTube gunluk sinirina takilirsa hazirlanan klipler bekler, sonra yuklenir.

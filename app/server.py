@@ -8,23 +8,26 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from . import winsys
+winsys.quiet_console()            # desktop icon (pythonw): give prints somewhere to go before anything else loads
 from . import tags as tags_mod
-from . import __version__, bridge, captions, clips as clips_mod, config, copytext, gemini, jobs, localai, media, plan, project, reframe, render, revise, transcribe, updater, ytdl
-from .common import Cancelled, clean_path, read_json, safe_name
+from . import __version__, auto, winsys, youtube_api, bridge, captions, clips as clips_mod, config, copytext, gemini, jobs, localai, media, plan, project, reframe, render, revise, transcribe, updater, ytdl
+from .common import Cancelled, clean_path, read_json, safe_name, tr_upper
 
 STATE = {"project": None, "port": 8765}
 LOCK = threading.RLock()
 
 INT_KEYS = {"clip_count": (1, 20), "min_len": (5, 170), "max_len": (10, 180), "fps": (24, 60),
             "crf": (10, 28), "caption_words": (1, 6), "caption_size": (40, 160), "caption_y": (30, 90),
-            "auto_per_day": (1, 6), "auto_week_cap": (1, 42), "auto_min_sec": (60, 7200), "auto_min_len": (10, 60),
+            "auto_batch": (1, 21), "auto_min_sec": (60, 7200), "auto_min_len": (10, 60),
             "auto_max_len": (15, 90), "auto_gap_days": (0, 120)}
-BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto"}
+BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto", "title_upper"}
 CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo"}, "language": {"tr", "en", "auto"},
            "layout": {"crop", "blur"}, "yt_cookies": {"auto", "off", "firefox", "edge", "chrome", "brave"}, "closeness": {"uzak", "orta", "yakin"}, "caption_style": {"vurgulu", "sade", "kutulu", "kalin", "kalin_sari", "minimal", "altin", "kapali"}}
 
@@ -56,6 +59,9 @@ def _clean_settings(patch):
                 out[k] = v.strip()
         elif k == "notes":
             out[k] = str(v)[:2000]
+        elif k == "auto_time":
+            if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(v)):
+                out[k] = str(v)
         elif k == "auto_exclude":
             out[k] = str(v)[:4000]
         elif k in ("tag_seeds", "tag_general"):
@@ -208,6 +214,16 @@ def do_download(job, url):
     proj = project.open_project(str(path))
     cleared = switch_project(proj)
     job.result = {"project": project_json(proj), "cleared": cleared}
+
+
+def do_login(job):
+    job.update("Tarayıcıda açılan Google sayfasında kanalının hesabını seçip izin ver (3 dakika bekler)...", 0.3)
+    job.result = {"channel": youtube_api.login(timeout=180)}
+
+
+def do_auto(job, settings, count, dry):
+    job.update("Hazırlanıyor...", 0.0)
+    job.result = auto.run(settings, count=count, dry=dry, job=job)
 
 
 def do_update(job):
@@ -375,6 +391,9 @@ def make_tags(proj, ids, settings, only_missing=False):
                     if old.get("edited_" + k):
                         cp[k] = old[k]
                 cp["edited"], cp["edited_title"], cp["edited_desc"] = True, old.get("edited_title"), old.get("edited_desc")
+            if settings.get("title_upper", True) and not old.get("edited_title"):
+                cp["title"] = tr_upper(cp.get("title") or "")
+                cp["titles"] = [tr_upper(t) for t in cp.get("titles") or []]
             cp["i"] = 0
             c["copy"] = cp
         done.append(c["id"])
@@ -649,6 +668,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(config.WEB_DIR / "index.html")
             if p == "/favicon.ico":
                 return self._send(204)
+            if p == "/api/ping":
+                return self._json({"app": "klip", "version": __version__, "root": str(config.ROOT), "data": str(config.DATA),
+                                   "busy": bool(jobs.running())})
+            if p == "/api/auto":
+                j = jobs.running()
+                o = auto.overview(config.load_settings())
+                o["job"] = j.id if j and j.kind in ("auto", "ytlogin") else None
+                return self._json(o)
             if p == "/api/state":
                 with LOCK:
                     proj = STATE["project"]
@@ -705,6 +732,37 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/settings":
                 s = config.save_settings(_clean_settings(data))
                 return self._json({"settings": config.public_settings(s)})
+            if p == "/api/auto/client":
+                youtube_api.save_client(str(data.get("text", ""))[:20000])
+                return self._json({"ok": True})
+            if p == "/api/auto/login":
+                youtube_api.client()                                   # fail at once if the file is missing
+                job = jobs.start("ytlogin", do_login)
+                return self._json({"job": job.id})
+            if p == "/api/auto/run":
+                dry = bool(data.get("dry"))
+                count = max(1, min(21, int(data.get("count") or 1)))
+                if not dry:
+                    youtube_api.access_token()                         # not signed in -> say so before starting
+                settings = config.load_settings()
+                job = jobs.start("auto", lambda j: do_auto(j, settings, count, dry))
+                return self._json({"job": job.id})
+            if p == "/api/auto/schedule":
+                t = str(data.get("time") or "09:00")
+                if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t):
+                    raise ValueError("Saati 09:00 gibi yaz.")
+                config.save_settings({"auto_time": t})
+                auto.set_schedule(bool(data.get("on")), t)
+                return self._json(auto.overview(config.load_settings()))
+            if p == "/api/shortcut":
+                winsys.make_shortcut(force=True)
+                return self._json({"ok": True})
+            if p == "/api/quit":
+                if jobs.running():
+                    raise RuntimeError("Bir işlem sürüyor; bitince kapat.")
+                self._json({"ok": True})
+                threading.Timer(0.4, lambda: os._exit(0)).start()
+                return
             if p == "/api/pick":
                 return self._json({"path": pick_file()})
             if p == "/api/update/check":
@@ -950,15 +1008,89 @@ class Handler(BaseHTTPRequestHandler):
             self._err(f"{e.__class__.__name__}: {e}", 500)
 
 
+_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _local(port, path, post=False, timeout=1.5):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", b"{}" if post else None,
+                                 {"X-Klip": "1", "Content-Type": "application/json"} if post else {})
+    with _LOCAL.open(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def running_instance():
+    """(port, info) of a copy of this same install that is already running, else None."""
+    ports = []
+    try:
+        ports.append(int((config.DATA / "port.txt").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        pass
+    if 8765 not in ports:
+        ports.append(8765)
+    for port in ports:
+        try:
+            d = _local(port, "/api/ping")
+        except Exception:
+            continue
+        if d.get("app") == "klip" and d.get("root") == str(config.ROOT) and d.get("data") == str(config.DATA):
+            return port, d
+    return None
+
+
+def self_update(module="app.server", args=()):
+    """Update BEFORE starting, so the newest version always opens. -> True when a child process of the new version did the work."""
+    if os.environ.get("KLIP_UPDATED") or os.environ.get("KLIP_NO_UPDATE"):
+        return False
+    try:
+        info = updater.check(force=True)
+        if not info.get("available"):
+            return False
+        print(f"Yeni sürüm indiriliyor: v{info['latest']} ...")
+        if not updater.apply(lambda msg, frac=None: print(msg), lambda: False).get("restart"):
+            return False
+    except Exception as e:                      # no internet etc.: just open what is here
+        print("[guncelleme] yapilamadi:", e)
+        return False
+    env = dict(os.environ, KLIP_UPDATED="1", PYTHONUTF8="1")
+    subprocess.call([sys.executable, "-m", module, *args], cwd=str(config.ROOT), env=env)
+    return True
+
+
+def _desktop_icon():
+    try:
+        winsys.make_shortcut()
+    except Exception as e:
+        print("[ikon] yapilamadi:", e)
+
+
 def main():
+    winsys.quiet_console()
     config.DATA.mkdir(parents=True, exist_ok=True)
     try:
         wait = float(os.environ.get("KLIP_WAIT") or 0)
     except ValueError:
         wait = 0
+    open_browser = os.environ.get("KLIP_NO_BROWSER") != "1"
     if wait > 0:
-        import time
-        time.sleep(wait)          # restart: let the old process release the port
+        time.sleep(wait)                  # restart: let the old process release the port
+    else:
+        other = running_instance()
+        if other:
+            port, d = other
+            newer = not os.environ.get("KLIP_NO_UPDATE") and updater.check(force=True).get("available")
+            if newer and not d.get("busy"):
+                try:
+                    _local(port, "/api/quit", post=True)
+                    time.sleep(1.5)
+                except Exception:
+                    newer = False
+            if not newer or d.get("busy"):
+                print("Klip Atölyesi zaten açık; tarayıcıda açılıyor.")
+                if open_browser:
+                    webbrowser.open(f"http://127.0.0.1:{port}")
+                return
+        if self_update():
+            return
     httpd = None
     for port in range(8765, 8785):
         try:
@@ -971,10 +1103,15 @@ def main():
         print("Uygun port bulunamadı.")
         return
     url = f"http://127.0.0.1:{STATE['port']}"
+    try:
+        (config.DATA / "port.txt").write_text(str(STATE["port"]), encoding="utf-8")
+    except OSError:
+        pass
     print(f"Klip Atölyesi çalışıyor: {url}")
     print("Bu pencereyi AÇIK bırakın. Kapatmak için pencereyi kapatabilirsiniz.")
     updater.check_async()
-    if os.environ.get("KLIP_NO_BROWSER") != "1":
+    threading.Thread(target=_desktop_icon, daemon=True).start()
+    if open_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
         httpd.serve_forever()

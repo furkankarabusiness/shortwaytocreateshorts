@@ -1,15 +1,15 @@
-"""v0.10.0: Shorts logic in clip picking, automatic mode (different videos, quota, exclusions, private upload, report, notifications)."""
+"""v0.11.0: Shorts logic in clip picking, automatic mode (different videos, weekly Sunday set, exclusions, private upload, report, notifications)."""
 import sys, os, json, time, tempfile, shutil, threading, http.server, datetime as dt, random, urllib.request
 sys.path.insert(0, "/home/claude/KlipAtolyesi")
 HOME = tempfile.mkdtemp(prefix="klip_home_"); os.environ["KLIP_HOME"] = HOME
-os.environ["KLIP_TAGS_OFFLINE"] = "1"; os.environ["KLIP_YT_CHUNK"] = str(256 * 1024)
+os.environ["KLIP_TAGS_OFFLINE"] = "1"; os.environ["KLIP_NO_UPDATE"] = "1"; os.environ["KLIP_YT_CHUNK"] = str(256 * 1024)
 FAIL = []
 def check(n, c, x=""):
     print(("PASS " if c else "FAIL ") + n, "" if c else x)
     if not c: FAIL.append(n)
 
 # ---------------- fake YouTube (token, channel, resumable upload)
-rec = {"meta": [], "puts": 0, "bytes": {}, "n": 0, "auth": []}
+rec = {"meta": [], "puts": 0, "bytes": {}, "n": 0, "auth": [], "limit": None}
 class H(http.server.BaseHTTPRequestHandler):
     def _j(self, code, obj, hdr=None):
         b = json.dumps(obj).encode(); self.send_response(code); self.send_header("Content-Type", "application/json")
@@ -24,6 +24,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/token"):
             return self._j(200, {"access_token": "AT", "refresh_token": "RT", "expires_in": 3600})
         if self.path.startswith("/upload/youtube/v3/videos"):
+            if rec["limit"] is not None and len(rec["meta"]) >= rec["limit"]:
+                return self._j(403, {"error": {"message": "The user has exceeded the number of videos they may upload. (uploadLimitExceeded)"}})
             rec["meta"].append(json.loads(body)); rec["n"] += 1; sid = rec["n"]
             return self._j(200, {}, {"Location": f"http://127.0.0.1:{self.server.server_port}/session/{sid}"})
         self._j(404, {})
@@ -74,24 +76,34 @@ check("upload returns an id, sends in chunks, is PRIVATE with title cut to 100",
 check("upload sends the whole file", rec["bytes"][rec["n"]] == 700 * 1024, rec["bytes"])
 rec["meta"].clear()
 
-# ---------------- 3) helpers: exclusions, quota, different videos
+# ---------------- 3) helpers: exclusions, weekly set, different videos
 vs = [{"id": f"vid{i:08d}x"[:11], "title": t, "url": f"https://www.youtube.com/watch?v=vid{i:08d}x"[:43]} for i, t in enumerate(
       ["Sabah rutinim", "Kolajen denedim", "İzmir günlüğü", "Özel video", "Spor sonrası"])]
 check("exclusion by title part (case/diacritic tolerant)", auto.excluded(vs[3], "özel") and auto.excluded(vs[3], "ÖZEL VİDEO") and not auto.excluded(vs[0], "özel"))
 check("exclusion by id and by link", auto.excluded(vs[1], vs[1]["id"]) and auto.excluded(vs[1], "https://youtu.be/" + vs[1]["id"]) and not auto.excluded(vs[0], "https://youtu.be/" + vs[1]["id"]))
-st = auto.load_state(); S = dict(config.load_settings(), auto_exclude="özel video", auto_per_day=2, auto_week_cap=3, auto_gap_days=14)
+mine = ["DRIFT YARIŞMASINA GİTTİK", "babişkolarla snapchat", "FİNAL HER ŞEYDEN ÖNEMLİDİR", "GECELER KARA TREN", "Ilgaz Anadolu’nun, sen yüce bir dağısın", "KERİFORNİCATİON"]
+miss = [t for t in mine if not auto.excluded({"id": "x" * 11, "title": t}, config.DEFAULTS["auto_exclude"])]
+check("the six videos the user excluded are excluded by default (curly apostrophe, dotted I)", not miss, miss)
+check("a normal vlog is not excluded by the default list", not auto.excluded(vs[0], config.DEFAULTS["auto_exclude"]))
+S = dict(config.load_settings(), auto_exclude="özel video", auto_batch=3, auto_gap_days=14)
+st = auto.load_state()
 order, nx = auto.pick_videos(vs, st, S, 2, random.Random(1), log_fn=lambda m: None)
 check("excluded video never picked, the rest are all there", nx == 1 and len(order) == 4 and vs[3] not in order)
 st["done"][vs[0]["id"]] = {"title": "x", "date": dt.date.today().isoformat()}
 order, _ = auto.pick_videos(vs, st, S, 2, random.Random(2), log_fn=lambda m: None)
 check("a video used lately goes to the back", order[-1]["id"] == vs[0]["id"])
-st = auto.load_state()
-d1 = dt.date(2026, 12, 21)                                          # a Monday
-st["uploads"] = [{"date": "2026-12-21", "yt_id": "a", "title": "t", "source_id": "s", "source_title": "s", "file": "f"}]
-check("quota: per-day and per-week limits (2/day, 3/week)", auto.quota(st, S, d1)[0] == 1 and auto.quota(st, dict(S, auto_week_cap=1), d1)[0] == 0 and auto.quota(st, S, dt.date(2026, 12, 22))[0] == 2)
-check("quota: a new week starts clean", auto.quota(st, S, dt.date(2026, 12, 28))[0] == 2)
+sun = dt.date(2026, 12, 27)
+check("a week starts on Sunday", auto.period_start(sun) == sun and auto.period_start(dt.date(2027, 1, 2)) == sun and auto.next_sunday(dt.date(2026, 12, 22)) == sun and auto.next_sunday(sun) == sun)
+st = auto.load_state(); st["start"] = sun.isoformat()
+check("nothing before the first scheduled Sunday", auto.quota(st, S, dt.date(2026, 12, 23)) == 0 and auto.quota(st, S, sun) == 3)
+st["uploads"] = [{"kind": "elle", "period": "", "date": "2026-12-27"}, {"kind": "haftalik", "period": "2026-12-27", "date": "2026-12-27"}]
+st["pending"] = [{"kind": "haftalik", "period": "2026-12-27"}]
+check("manual clips do not count, uploaded and waiting scheduled ones do", auto.quota(st, S, dt.date(2026, 12, 28)) == 1)
+check("next Sunday is a new set", auto.quota(st, S, dt.date(2027, 1, 3)) == 3)
 t, d, tg = auto.build_meta({"title": "Sabah rutinim", "tags": ["shorts", "sabah rutini"], "copy": {"title": "Sabah rutinim nasıl", "desc": "Sabah rutinim\n\n#Shorts #sabah"}}, {"title": "Tam vlog adı"})
-check("meta: source video named before the hashtag line, tags passed on", d.endswith("#Shorts #sabah") and "Tam video: Tam vlog adı" in d and tg == ["shorts", "sabah rutini"] and t in ("Sabah rutinim nasıl", "Sabah rutinim"), (t, d))
+check("meta: source video named before the hashtag line, tags passed on", d.endswith("#Shorts #sabah") and "Tam video: Tam vlog adı" in d and tg == ["shorts", "sabah rutini"], (t, d))
+check("title is CAPITAL letters with Turkish dots", t in ("SABAH RUTİNİM", "SABAH RUTİNİM NASIL"), t)
+check("capitals can be switched off", auto.build_meta({"title": "Sabah rutinim"}, {}, upper=False)[0] == "Sabah rutinim")
 
 # ---------------- 3b) title style: short, clear, curious
 tc = auto.pick_title({"title": "Bugün sizlere çok uzun bir başlık ile vlog çektim ve anlatıyorum", "hook": "Bunu kimse bilmiyor", "copy": {"title": "Merhaba arkadaşlar bugün"}})
@@ -109,7 +121,7 @@ srcs = {}
 for i, v in enumerate(vs):
     p_ = f"/tmp/auto_src_{i}.mp4"; shutil.copy("/tmp/vlog_src.mp4", p_); srcs[v["id"]] = p_
 auto.list_videos = lambda ch, ms: [dict(v, duration=600) for v in vs]
-auto.fetch = lambda url, settings: srcs[url.split("v=")[1]]
+auto.fetch = lambda url, settings, *a: srcs[url.split("v=")[1]]
 sents = ["Aslında bugün size çok güzel bir kahvaltı sofrası hazırladım.", "Kahvaltı sofrası için simit aldım ama simit çok tazeydi.",
          "Sonra çay demledim, çay gerçekten çok güzel oldu.", "Kahvaltı sofrası tamam, simit ve çay hazır, afiyet olsun."]
 segs, t_ = [], 0.2
@@ -133,37 +145,100 @@ def spy_render(job, proj, settings, ids):
 server.do_render = spy_render
 toasts = []; auto.toast = lambda t, m: toasts.append((t, m))
 S = dict(config.load_settings(), use_ai=False, fps=30, crf=28, auto_channel="https://www.youtube.com/@x", auto_exclude="özel video",
-         auto_per_day=2, auto_week_cap=3, auto_min_sec=5, auto_min_len=3, auto_max_len=6, auto_gap_days=14)
+         auto_batch=3, auto_min_sec=5, auto_min_len=3, auto_max_len=6, auto_gap_days=14)
 rec["meta"].clear()
-r = auto.run(S, today=dt.date(2026, 12, 21), rng=random.Random(5))
+D = dt.date
+# one test clip right now (the button)
+r = auto.run(S, today=D(2026, 12, 22), rng=random.Random(5), count=1)
 st = auto.load_state()
-check("run 1: two shorts uploaded", r["uploaded"] == 2 and len(rec["meta"]) == 2, r)
-check("the two shorts come from DIFFERENT videos", len({u["source_id"] for u in st["uploads"]}) == 2 and "özel video" not in [u["source_title"].lower() for u in st["uploads"]], st["uploads"])
+check("'1 deneme klibi' uploads exactly one", r["uploaded"] == 1 and len(rec["meta"]) == 1 and st["uploads"][0]["kind"] == "elle", r)
 m0 = rec["meta"][0]
-check("uploaded private with tags, title and 'Tam video:' line in the description", m0["status"]["privacyStatus"] == "private" and m0["snippet"]["tags"] and m0["snippet"]["title"] and "Tam video:" in m0["snippet"]["description"], m0)
+check("uploaded private with tags, CAPITAL title and 'Tam video:' line", m0["status"]["privacyStatus"] == "private" and m0["snippet"]["tags"]
+      and m0["snippet"]["title"] == auto.tr_upper(m0["snippet"]["title"]) and "Tam video:" in m0["snippet"]["description"], m0)
 check("general Shorts tags are on the uploaded video", "shorts" in [x.lower() for x in m0["snippet"]["tags"]], m0["snippet"]["tags"])
 check("auto mode renders FULL-frame crops: no blur layout, no padding, clip-level blur override removed",
       _render_seen and all(l == "crop" and a is False and all("layout" not in o and "allow_pad" not in o for o in ovs) for l, a, ovs in _render_seen), _render_seen)
-check("report file lists the uploads with Studio links", "studio.youtube.com/video/VID" in (auto._dir() / "rapor.txt").read_text(encoding="utf-8"))
-r2 = auto.run(S, today=dt.date(2026, 12, 21), rng=random.Random(6))
-check("run again the same day: nothing more is uploaded", r2["uploaded"] == 0 and len(rec["meta"]) == 2, r2)
-r3 = auto.run(S, today=dt.date(2026, 12, 22), rng=random.Random(7))
+# schedule switched on: Tuesday 22 -> first run Sunday 27
+reg = []
+auto.winsys.register_task = lambda t: reg.append(t); auto.winsys.unregister_task = lambda: reg.append("off")
+auto.set_schedule(True, "09:00", today=D(2026, 12, 22))
+o = auto.overview(S, today=D(2026, 12, 22))
+check("schedule on: task registered, first run is Sunday 27 Dec", reg == ["09:00"] and o["on"] and o["next_run"] == "2026-12-27", o)
+r = auto.run(S, today=D(2026, 12, 23), rng=random.Random(6))
+check("scheduled run before the first Sunday does nothing", r["uploaded"] == 0 and len(rec["meta"]) == 1, r)
+r = auto.run(S, today=D(2026, 12, 27), rng=random.Random(7))
 st = auto.load_state()
-check("next day: the week cap (3) stops at one more", r3["uploaded"] == 1 and len(st["uploads"]) == 3, r3)
-used_today = [u["source_id"] for u in st["uploads"] if u["date"] == "2026-12-22"]
-first_two = [u["source_id"] for u in st["uploads"] if u["date"] == "2026-12-21"]
-check("next day uses the video that was not used yet", used_today and used_today[0] not in first_two, (used_today, first_two))
-check("weekly notification (week cap reached), once", sum(1 for t, m in toasts if "Bu hafta 3 klip" in m) == 1, toasts)
-check("files in the output folder are untouched (renders stay on disk)", all(os.path.exists(u["file"]) for u in st["uploads"]))
-dry = auto.run(dict(S, auto_week_cap=14), today=dt.date(2026, 12, 29), dry=True, rng=random.Random(1))
-check("dry run lists the choice and uploads nothing", len(dry["would"]) == 2 and len(rec["meta"]) == 3, dry)
+week = [u for u in st["uploads"] if u["kind"] == "haftalik"]
+check("Sunday: the whole set is uploaded", r["uploaded"] == 3 and len(week) == 3, r)
+check("each clip of the set comes from a DIFFERENT, not excluded video", len({u["source_id"] for u in week}) == 3 and vs[3]["id"] not in {u["source_id"] for u in week}, week)
+check("notification says how many are waiting in Studio", any("3 klip" in m for t, m in toasts), toasts)
+check("the next day nothing more is made", auto.run(S, today=D(2026, 12, 28), rng=random.Random(8))["uploaded"] == 0)
+check("report file lists the uploads with Studio links", "studio.youtube.com/video/VID" in (auto._dir() / "rapor.txt").read_text(encoding="utf-8"))
+# YouTube's daily limit in the middle of the next set -> rendered clip waits, sent later without rendering again
+rec["limit"] = len(rec["meta"]) + 1; renders = len(_render_seen)
+r = auto.run(S, today=D(2027, 1, 3), rng=random.Random(9))
+st = auto.load_state()
+check("upload limit: one sent, one rendered and waiting, then stop", r["uploaded"] == 1 and r["limit"] and len(st["pending"]) == 1 and len(_render_seen) == renders + 2, (r, st["pending"]))
+rec["limit"] = None
+r = auto.run(S, today=D(2027, 1, 4), rng=random.Random(10))
+st = auto.load_state()
+check("next day: the waiting one goes up first and the set is completed", r["uploaded"] == 2 and not st["pending"] and len(_render_seen) == renders + 3
+      and sum(1 for u in st["uploads"] if u.get("period") == "2027-01-03") == 3, (r, len(_render_seen) - renders))
+check("renders stay on disk (nothing is deleted)", all(os.path.exists(u["file"]) for u in st["uploads"]))
+dry = auto.run(dict(S, auto_exclude="özel video"), today=D(2027, 1, 5), dry=True, rng=random.Random(1), count=14)
+check("'listeyi göster' lists picks and left-out videos, uploads nothing", len(dry["would"]) == 4 and dry["left_out"] == ["Özel video"] and dry["videos"] == 5 and len(rec["meta"]) == 7, (dry, len(rec["meta"])))
+# more clips than videos: still different moments, no crash, never the same moment twice
+st = auto.load_state(); st["used"] = {}; auto.save_state(st)
+r = auto.run(S, today=D(2027, 1, 6), rng=random.Random(2), count=6)
+st = auto.load_state()
+rng_ = {}
+for u in st["uploads"]: rng_.setdefault(u["source_id"], []).append(u["file"])
+check("asking for more clips than videos does not crash", r["uploaded"] >= 4, r)
+check("no moment of a video is used twice", all(not auto._overlaps({"start": a, "end": b}, rs[:i] + rs[i+1:]) for rs in st["used"].values() for i, (a, b) in enumerate(rs)), st["used"])
+auto.set_schedule(False, "09:00", today=D(2027, 1, 6))
+check("schedule off", reg[-1] == "off" and not auto.overview(S)["on"])
 
-# ---------------- 5) sign-in gone -> clear message, notification, nothing uploaded
-os.remove(youtube_api._dir() / "token.json"); toasts.clear()
+# ---------------- 5) sign-in gone -> said BEFORE hours of work
+os.remove(youtube_api._dir() / "token.json"); renders = len(_render_seen)
 try:
-    auto.run(S, today=dt.date(2027, 1, 5), rng=random.Random(2)); check("missing sign-in is reported", False)
+    auto.run(S, today=D(2027, 1, 10), rng=random.Random(2), count=1); check("missing sign-in is reported", False)
 except youtube_api.AuthError as e:
-    check("missing sign-in is reported (AuthError + notification)", "giriş" in str(e).lower() and any("giriş" in t.lower() for t, m in toasts), (str(e), toasts))
+    check("missing sign-in is reported at once, nothing rendered", "bağlan" in str(e) and len(_render_seen) == renders, str(e))
 check("--durum works without network", auto.main(["--durum"]) == 0)
+
+# ---------------- 6) the app's routes for the buttons
+httpd = server.QuietServer(("127.0.0.1", 0), server.Handler); threading.Thread(target=httpd.serve_forever, daemon=True).start()
+server.STATE["port"] = httpd.server_port
+def call(path, body=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{httpd.server_port}{path}", None if body is None else json.dumps(body).encode(), {"X-Klip": "1"} if body is not None else {})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r_: return r_.status, json.load(r_)
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+c, o = call("/api/auto")
+check("status route", c == 200 and o["client"] and not o["signed_in"] and o["uploads"], o)
+c, o = call("/api/auto/client", {"text": "{}"})
+check("wrong client file is refused with a clear message", c == 400 and "Masaüstü" in o["error"], o)
+c, o = call("/api/auto/client", {"text": json.dumps({"installed": {"client_id": "a", "client_secret": "b"}})})
+check("right client file is stored", c == 200, o)
+c, o = call("/api/auto/run", {"count": 1})
+check("run without sign-in: refused at once", c == 400 and "bağlan" in o["error"], o)
+c, o = call("/api/auto/login", {})
+for _ in range(100):
+    j = call("/api/job/" + o["job"])[1]
+    if j["state"] != "running": break
+    time.sleep(0.2)
+check("'YouTube'a bağlan' button signs in", j["state"] == "done" and j["result"]["channel"] == "Furkan Kara Vlog" and call("/api/auto")[1]["channel"] == "Furkan Kara Vlog", j)
+rec["meta"].clear()
+config.save_settings({k: S[k] for k in ("auto_exclude", "auto_min_sec", "auto_min_len", "auto_max_len", "use_ai", "fps", "crf")})
+c, o = call("/api/auto/run", {"count": 1})
+for _ in range(600):
+    j = call("/api/job/" + o["job"])[1]
+    if j["state"] != "running": break
+    time.sleep(0.2)
+check("'1 deneme klibi' button: job finishes and uploads one private video", j["state"] == "done" and j["result"]["uploaded"] == 1 and len(rec["meta"]) == 1, j)
+c, o = call("/api/auto/schedule", {"on": True, "time": "25:00"})
+check("bad time refused", c == 400, o)
+httpd.shutdown()
 print("ALL PASS" if not FAIL else f"FAILS: {FAIL}")
 sys.exit(1 if FAIL else 0)

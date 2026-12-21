@@ -98,7 +98,7 @@ try:
         check("UI list down to 1 clip + stray", pg.locator(".ocard[data-cid]:not([data-cid=''])").count() == 1, pg.locator(".ocard").count())
         check("toast says files stay in the folder", "klasöründe duruyor" in pg.inner_text("#msg"), pg.inner_text("#msg"))
         # ---- open another video through the UI: previous clips are cleared from the tool
-        pg.fill("#path", SRC2); pg.click("#openbtn"); time.sleep(6)
+        pg.fill("#path", SRC2); pg.click("#openbtn"); pg.wait_for_function("document.getElementById('msg').innerText.includes('temizlendi')", timeout=90000); pg.wait_for_timeout(1500)
         check("opening another video: toast tells previous clips were cleared (files stay)", "temizlendi" in pg.inner_text("#msg") and "duruyor" in pg.inner_text("#msg"), pg.inner_text("#msg"))
         check("files still all on disk after clearing", files() == ALL9, files())
         saved = json.load(open(project.proj_dir(proj) / "project.json", encoding="utf-8"))

@@ -26,7 +26,15 @@ def _chunk():
 
 
 class AuthError(RuntimeError):
-    """Sign-in is missing or expired: the user must run otomatik-giris.bat again."""
+    """Sign-in is missing or expired: the user must press "YouTube'a bağlan" again."""
+
+
+class UploadLimit(RuntimeError):
+    """YouTube's daily upload limit: stop now, send the rest another day."""
+
+
+def _limit(code, text):
+    return code in (400, 403, 429) and any(k in text.lower() for k in ("quota", "uploadlimit", "upload limit", "exceeded"))
 
 
 def _dir():
@@ -47,7 +55,7 @@ def client():
     d = read_json(_dir() / "client.json")
     c = (d or {}).get("installed") or (d or {}).get("web") or {}
     if not c.get("client_id") or not c.get("client_secret"):
-        raise AuthError("YouTube bağlantı dosyası yok. veri\\youtube\\client.json dosyasını OTOMATIK-KURULUM.txt'teki gibi hazırla.")
+        raise AuthError("YouTube bağlantı dosyası yok. Araçta Otomatik bölümünde 1. adımı yap (client.json dosyasını seç).")
     return c
 
 
@@ -62,7 +70,7 @@ def _post_form(url, data):
         except ValueError:
             body = {}
         if body.get("error") == "invalid_grant":
-            raise AuthError("YouTube girişin süresi dolmuş ya da iptal edilmiş. otomatik-giris.bat dosyasına çift tıklayıp yeniden giriş yap.")
+            raise AuthError("YouTube girişin süresi dolmuş ya da iptal edilmiş. Araçta Otomatik bölümünden 'YouTube'a bağlan' düğmesine tekrar bas.")
         raise RuntimeError(f"Google girişi reddetti ({e.code}): {body.get('error_description') or body.get('error') or ''}")
 
 
@@ -108,15 +116,40 @@ def login(open_browser=True, timeout=300):
     tok["expires_at"] = time.time() + int(tok.get("expires_in", 3600)) - 60
     write_json(_dir() / "token.json", tok)
     try:
-        return channel_title()
+        tok["channel"] = channel_title()
+        write_json(_dir() / "token.json", tok)
+        return tok["channel"]
     except Exception:
         return ""
+
+
+def status():
+    """For the UI: is the client file there, is the user signed in, which channel."""
+    try:
+        client()
+        ok = True
+    except AuthError:
+        ok = False
+    tok = read_json(_dir() / "token.json") or {}
+    return {"client": ok, "signed_in": ok and bool(tok.get("refresh_token")), "channel": tok.get("channel", "")}
+
+
+def save_client(text):
+    """Store the OAuth client file the user picked in the UI."""
+    try:
+        d = json.loads(text)
+        c = d.get("installed") or {}
+    except (ValueError, AttributeError):
+        c = {}
+    if not c.get("client_id") or not c.get("client_secret"):
+        raise ValueError("Bu dosya doğru değil. Google'dan 'Masaüstü uygulaması' türünde indirdiğin client_secret_... .json dosyasını seç.")
+    write_json(_dir() / "client.json", {"installed": c})
 
 
 def access_token():
     tok = read_json(_dir() / "token.json")
     if not tok or not tok.get("refresh_token"):
-        raise AuthError("YouTube'a henüz giriş yapılmamış. otomatik-giris.bat dosyasına çift tıkla.")
+        raise AuthError("YouTube'a henüz giriş yapılmamış. Araçta Otomatik bölümünden 'YouTube'a bağlan' düğmesine bas.")
     if tok.get("access_token") and tok.get("expires_at", 0) > time.time():
         return tok["access_token"]
     c = client()
@@ -159,7 +192,10 @@ def upload(path, title, description, tags, privacy="private", progress=None):
         r = _api("POST", _base() + "/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", meta,
                  {"X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)})
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"YouTube yüklemeyi başlatmadı ({e.code}): {_err_text(e)}")
+        text = _err_text(e)
+        if _limit(e.code, text):
+            raise UploadLimit(f"YouTube günlük yükleme sınırı doldu ({text})")
+        raise RuntimeError(f"YouTube yüklemeyi başlatmadı ({e.code}): {text}")
     loc = r.headers.get("Location")
     if not loc:
         raise RuntimeError("YouTube yükleme adresi vermedi.")
@@ -190,7 +226,10 @@ def upload(path, title, description, tags, privacy="private", progress=None):
                     fails += 1
                     time.sleep(2 * fails)
                     continue
-                raise RuntimeError(f"YouTube yüklemeyi reddetti ({e.code}): {_err_text(e)}")
+                text = _err_text(e)
+                if _limit(e.code, text):
+                    raise UploadLimit(f"YouTube günlük yükleme sınırı doldu ({text})")
+                raise RuntimeError(f"YouTube yüklemeyi reddetti ({e.code}): {text}")
             except (urllib.error.URLError, OSError):
                 fails += 1
                 if fails > 5:

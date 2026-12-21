@@ -53,6 +53,10 @@ def _migrate():
         pass
 
 
+# videos the user asked never to cut shorts from
+DEFAULT_EXCLUDE = "DRIFT YARIŞMASINA GİTTİK\nbabişkolarla snapchat\nFİNAL HER ŞEYDEN ÖNEMLİDİR\nGECELER KARA TREN\nılgaz anadolu'nun, sen yüce bir dağısın\nKERIFORNICATION"
+
+
 def _upgrade_settings():
     """One-time bumps so older saved choices do not keep the weaker speech model or the far-away framing."""
     try:
@@ -83,6 +87,13 @@ def _upgrade_settings():
             if str(data.get("tag_seeds", "")).strip().lower() in ("", "shorts"):
                 data["tag_seeds"] = ""
             write_json(SETTINGS_FILE, data)
+        data = read_json(SETTINGS_FILE, None)
+        if isinstance(data, dict) and not data.get("_ax"):                # v0.11: add the excluded videos to a saved list
+            data["_ax"] = True
+            if "auto_exclude" in data:
+                have = str(data["auto_exclude"]).strip()
+                data["auto_exclude"] = "\n".join(x for x in [have] + [l for l in DEFAULT_EXCLUDE.split("\n") if l not in have] if x)
+                write_json(SETTINGS_FILE, data)
     except Exception:
         pass
 
@@ -124,13 +135,14 @@ DEFAULTS = {
     "tag_reserved": "",            # tags YouTube Studio adds by default (counted in the 500 characters, never repeated)
     "tag_auto": True,              # make the YouTube tags as soon as a clip is ready
     "auto_channel": "https://www.youtube.com/@furkankaramemories",   # automatic mode: link of the user's own channel
-    "auto_exclude": "",            # automatic mode: videos never used (id, link or part of the title, one per line)
-    "auto_per_day": 2,             # automatic mode: shorts per day
-    "auto_week_cap": 14,           # automatic mode: shorts per week at most
+    "auto_exclude": DEFAULT_EXCLUDE,   # automatic mode: videos never used (id, link or part of the title, one per line)
+    "auto_batch": 14,              # automatic mode: shorts made every Sunday
+    "auto_time": "09:00",          # automatic mode: what time the computer starts working
     "auto_min_sec": 180,           # automatic mode: source videos shorter than this are ignored
     "auto_min_len": 20,            # automatic mode: Shorts sweet spot is roughly 20-40 s
     "auto_max_len": 45,
     "auto_gap_days": 14,           # automatic mode: the same source video is not used again within this many days
+    "title_upper": True,           # titles in CAPITALS (Turkish i -> İ)
     "auto_clear_old": True,        # opening another video clears the previous video's clips from the tool (files stay on disk)
     "zoom": 1.0,
     "notes": DEFAULT_NOTES,        # free-text notes: used when picking clips and when revising

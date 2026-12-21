@@ -82,7 +82,7 @@ try:
     first = cp["desc"].split("\n")[0]
     check("description: first line <=125 chars and carries a real keyword of the clip", len(first) <= 125 and "kahvaltı" in first.lower(), first)
     check("description ends with #Shorts + 2-5 hashtags", cp["desc"].splitlines()[-1].startswith("#Shorts") and 2 <= len(cp["desc"].splitlines()[-1].split()) <= 6, cp["desc"].splitlines()[-1])
-    check("title is short (<=70) and not invented (made from the clip title)", 0 < len(cp["title"]) <= 70 and "kahvaltı" in cp["title"].lower(), cp["title"])
+    check("title is short (<=70) and not invented (made from the clip title)", 0 < len(cp["title"]) <= 70 and "kahvaltı" in cp["title"].replace("I", "ı").replace("İ", "i").lower() and cp["title"] == cp["title"].upper(), cp["title"])
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
         ctx = b.new_context(viewport={"width": 1100, "height": 1500}, permissions=["clipboard-read", "clipboard-write"]); pg = ctx.new_page(); errs = []

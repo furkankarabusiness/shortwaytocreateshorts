@@ -3,7 +3,7 @@
 Kullanıcı Türkçe konuşur. **Cevapları kısa, sade Türkçe yaz.** Hata görünce yorulabiliyor; uzun teknik açıklama yerine "ne oldu, ne yaptım, ne yapması gerek" de.
 
 ## Bu proje ne?
-Uzun yatay vloglardan seri dikey YouTube Shorts klipleri çıkaran, **kişisel kullanım için yerel bir araç**. Kullanıcı Windows PC'de (PowerShell 5.1, **Google Chrome**) çalıştırır. Docker yok. Sürüm: `app/__init__.py` (şu an 0.10.0). Uygulama içi güncelleyici bu depodan çeker ("Yeni sürüm var → Güncelle"), yani ZIP'i tekrar indirmeye gerek yoktur.
+Uzun yatay vloglardan seri dikey YouTube Shorts klipleri çıkaran, **kişisel kullanım için yerel bir araç**. Kullanıcı Windows PC'de (PowerShell 5.1, **Google Chrome**) çalıştırır. Docker yok. Sürüm: `app/__init__.py` (şu an 0.11.0). Uygulama içi güncelleyici bu depodan çeker ("Yeni sürüm var → Güncelle"), yani ZIP'i tekrar indirmeye gerek yoktur.
 
 Akış: video seç (dosya ya da YouTube linki) → yazıya dök → en iyi anları bul → klip kartlarında başlık/açıklama/altyazı düzelt → canlı önizleme → oluştur (60 fps) → revize → yükleme planı.
 
@@ -43,12 +43,12 @@ Gerçek Windows'ta, gerçek YouTube'da ve kullanıcının gerçek vlogunda **do�
 - Klip başına etiket/başlık kalitesinin gerçek YouTube önerileriyle denenmesi.
 - Kullanıcı Studio'daki varsayılan etiketlerini "Etiket ayarları"na yazınca genel listeyi çakışmayacak şekilde ayarlamak.
 
-## Otomatik mod (v0.10.0)
-- `app/auto.py` (başsız çalışır: `python -m app.auto`, `--deneme`, `--giris`, `--durum`) + `app/youtube_api.py` (stdlib OAuth loopback+PKCE, resumable yükleme). Windows Görev Zamanlayıcı'dan `otomatik-kur.bat` ile çalışır. (Claude'un zamanlanmış görevi kullanıcının Windows aracını çalıştıramaz.)
-- Kullanıcı isteği: kanal `@furkankaramemories` (180 abone, 46 video; hedef 2027'de 100+ video, 200+ abone); günde 2, haftada 14 klip; **her klip FARKLI videodan**; yalnızca Shorts (vloglara dokunma); hepsi ÖZEL yüklenir, kullanıcı Studio'da planlar; haftalık özet Windows bildirimi. Hariç tutulacak videoların listesi henüz verilmedi (Ayarlar > Otomatik mod).
-- **Otomatik klipler HEP dolu kadraj (layout=crop, allow_pad=False)**: kullanıcı blurlu klipleri profilde kötü buluyor. Klip bazlı `ov` içindeki layout/allow_pad silinir.
-- **Başlık dili**: kısa, net, merak uyandıran (2-7 kelime, ≤45 karakter), bazen videoda geçen çarpıcı bir cümle; selamlama/dolgu yok (`auto.pick_title`, `clips.build_prompt`). "Büyük başlık" tamamı büyük harf mi demek, sorulmadı; şimdilik büyük harf YOK.
-- Shorts mantığı: `clips.shorts_adjust` (20-40 sn +, dolgu girişi −, kancalı baş +) ve prompt'taki "SHORTS MANTIĞI".
-- Doğrulanmayanlar: gerçek YouTube yüklemesi, Google OAuth girişi, Windows Görev Zamanlayıcı/bildirim, gerçek kanal listesi (yt-dlp). Test: `dev/tests/test_auto.py` (sahte YouTube sunucusu).
-- YouTube API: doğrulanmamış projeler videoyu zorla ÖZEL yapar; OAuth ekranı "Test" modunda kalırsa token 7 günde biter (Üretimde yapılmalı).
-- `dev/tests/test_ui.py` eski yerleşime göre yazılmış, artık geçmez; regresyona dahil değil.
+## Otomatik mod (v0.11.0)
+- Kullanıcı `.bat` / terminal istemiyor: her şey araçtaki "Otomatik" bölümünden (client.json seç → YouTube'a bağlan → 1 deneme / haftalık set → "Her pazar kendin yap").
+- `app/auto.py`: haftalık set (pazar başlar, `auto_batch`=14, her klip farklı videodan), "elle" çalıştırmalar sete sayılmaz, yüklenemeyen render `pending`te bekler. `app/youtube_api.py`: OAuth loopback+PKCE, özel yükleme. `app/winsys.py`: masaüstü kısayolu (pythonw, ikon `app/web/klip.ico`), Görev Zamanlayıcı (günlük uyanır, iş yoksa çıkar), uyku engeli.
+- Araç AÇILIRKEN kendini günceller (`server.self_update`), ikinci tıklama açık olanı açar, `/api/quit` ile kapanır. Testlerde `KLIP_NO_UPDATE=1` kullan.
+- DİKKAT: güncelleyici yalnızca `app/` ve `ALLOWED_TOP_FILES` kopyalar; kullanıcıya gidecek her yeni dosya `app/` içinde olmalı (v0.10.0'da .bat ve kurulum txt'si gitmedi).
+- Kullanıcı isteği: kanal `@furkankaramemories` (180 abone; 2027 hedefi 100+ video, 200+ abone); her pazar 14 Shorts özel yüklensin, pazar günü planlayacak; ilk zamanlanmış set 27 Aralık 2026. Hariç 6 video `config.DEFAULT_EXCLUDE`.
+- **Klipler HEP dolu kadraj** (blur yok). **Başlıklar BÜYÜK HARF** (kullanıcı onayladı), kısa ve merak uyandıran.
+- Doğrulanmayanlar: gerçek Windows (ikon, görev, pythonw), gerçek YouTube/Google girişi ve yükleme, gerçek kanal listesi.
+- `dev/tests/test_ui.py` eski yerleşime göre; regresyona dahil değil.

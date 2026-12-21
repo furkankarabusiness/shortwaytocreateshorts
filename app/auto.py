@@ -1,13 +1,12 @@
-"""Automatic mode: every day, pick videos from the user's own channel, cut ONE short from each (different videos, never the same
-one twice in a row), render it, make tags/title/description, upload it to YouTube as PRIVATE, and report.
+"""Automatic mode: every Sunday make a set of shorts from the user's own channel (each from a DIFFERENT video), render them,
+add title/description/tags and upload them to YouTube as PRIVATE, so the user only has to watch and schedule them.
 
-Runs headless (no browser): `python -m app.auto`. Meant to be started by the Windows Task Scheduler (otomatik-kur.bat).
-Nothing is ever published: the user reviews the private videos in Studio and schedules them.
+Started by the Windows task the app sets up itself (it wakes daily; only the unfinished weekly set is worked on), or by the
+buttons in the app. Nothing is ever published.
 
-  python -m app.auto            normal run (as many shorts as today's/this week's quota allows)
-  python -m app.auto --deneme   only shows what it WOULD do (lists the channel, applies exclusions, picks videos; no download/upload)
-  python -m app.auto --giris    one-time YouTube sign-in
-  python -m app.auto --durum    shows the uploads of this week
+  python -m app.auto            scheduled run (does nothing before the first scheduled Sunday)
+  python -m app.auto --deneme   only shows what it WOULD pick (no download, no upload)
+  python -m app.auto --durum    shows this week's uploads
 """
 import datetime as dt
 import os
@@ -18,9 +17,8 @@ import sys
 import time
 import traceback
 
-from . import config, jobs, project, youtube_api
-from .common import read_json, tr_upper, write_json  # noqa: F401
-from .tags import tr_lower
+from . import config, project, winsys, youtube_api
+from .common import Cancelled, read_json, tr_upper, write_json
 
 
 class Skip(Exception):
@@ -56,8 +54,9 @@ def load_state():
         st = {}
     st.setdefault("done", {})        # source video id -> {"title", "date"}
     st.setdefault("used", {})        # source video id -> [[start, end], ...] ranges already turned into shorts
-    st.setdefault("uploads", [])     # [{date, yt_id, title, source_id, source_title, file}]
-    st.setdefault("notified_week", "")
+    st.setdefault("uploads", [])     # [{date, yt_id, title, source_id, source_title, file, kind, period}]
+    st.setdefault("pending", [])     # rendered but not uploaded yet (YouTube limit, sign-in, internet)
+    st.setdefault("start", "")       # first Sunday of the schedule
     return st
 
 
@@ -65,38 +64,47 @@ def save_state(st):
     write_json(_dir() / "state.json", st)
 
 
-def _week_key(d):
-    y, w, _ = d.isocalendar()
-    return f"{y}-W{w:02d}"
+def period_start(d):
+    """The Sunday that opens d's week: the set made on Sunday is for the week after it."""
+    return d - dt.timedelta(days=(d.weekday() + 1) % 7)
 
 
-def counts(st, today):
-    t = today.isoformat()
-    wk = _week_key(today)
-    day = sum(1 for u in st["uploads"] if u["date"] == t)
-    week = sum(1 for u in st["uploads"] if _week_key(dt.date.fromisoformat(u["date"])) == wk)
-    return day, week
+def next_sunday(d):
+    return d + dt.timedelta(days=(6 - d.weekday()) % 7)
+
+
+def made_in_period(st, today):
+    """Shorts of this week's SCHEDULED set (uploaded or rendered and waiting); manual runs do not count."""
+    key = period_start(today).isoformat()
+    return sum(1 for u in st["uploads"] + st["pending"] if u.get("kind") == "haftalik" and u.get("period") == key)
 
 
 def quota(st, settings, today):
-    day, week = counts(st, today)
-    return max(0, min(int(settings.get("auto_per_day", 2)) - day, int(settings.get("auto_week_cap", 14)) - week)), day, week
+    """How many the scheduled run still has to make."""
+    start = st.get("start")
+    if start and today.isoformat() < start:
+        return 0
+    return max(0, int(settings.get("auto_batch", 14)) - made_in_period(st, today))
 
 
 # ------------------------------------------------------------------ channel
+def _plain(t):
+    return " ".join(_fold(t).replace("\u2019", "'").replace("\u2018", "'").split())
+
+
 def excluded(video, text):
-    """One entry per line (or comma): a video id, a youtube link, or a part of the title. Matching is case/diacritic tolerant."""
-    title = tr_lower(video.get("title") or "")
+    """One entry per line (or ;): a video id, a youtube link, or a part of the title. Case/diacritic tolerant."""
+    title = _plain(video.get("title") or "")
     for raw in re.split(r"[\n;]", text or ""):
         e = raw.strip()
         if not e:
             continue
-        m = re.search(r"(?:v=|youtu\.be/|shorts/)([\w-]{11})", e)
+        m = re.search(r"(?:v=|youtu\.be/|shorts/|video/)([\w-]{11})", e)
         if m and m.group(1) == video["id"]:
             return True
         if e == video["id"]:
             return True
-        if not m and len(e) >= 3 and tr_lower(e) in title:
+        if not m and len(e) >= 3 and _plain(e) in title:
             return True
     return False
 
@@ -143,9 +151,9 @@ def list_videos(channel, min_sec, limit=300):
     return out
 
 
-def fetch(url, settings):
+def fetch(url, settings, progress=None, cancel=None):
     from . import ytdl
-    return ytdl.download(url, lambda m, f: None, lambda: False, settings)
+    return ytdl.download(url, progress or (lambda m, f: None), cancel or (lambda: False), settings)
 
 
 def pick_videos(videos, st, settings, need, rng, log_fn=log):
@@ -183,7 +191,7 @@ _CURIOUS = ("kimse", "neden", "nasıl", "ne oldu", "hiç", "asla", "sır", "piş
 
 
 def _fold(s):
-    return (s or "").lower().replace("İ", "i").replace("ı", "i").replace("ş", "s").replace("ğ", "g").replace("ü", "u").replace("ö", "o").replace("ç", "c")
+    return (s or "").replace("İ", "i").replace("I", "i").lower().replace("ı", "i").replace("ş", "s").replace("ğ", "g").replace("ü", "u").replace("ö", "o").replace("ç", "c")
 
 
 def _clean_title(t):
@@ -229,9 +237,11 @@ def pick_title(c, sentences=()):
     return best[:100]
 
 
-def build_meta(c, source, sentences=()):
+def build_meta(c, source, sentences=(), upper=True):
     cp = c.get("copy") or {}
     title = pick_title(c, sentences)
+    if upper:
+        title = tr_upper(title)
     desc = (cp.get("desc") or c.get("description") or "").strip()
     src = f"Tam video: {source['title']}".strip() if source.get("title") else ""
     if src:
@@ -250,16 +260,33 @@ def _clip_sentences(proj, c, s):
     return [x.strip() for x in re.split(r"(?<=[.!?…])\s+", text) if 2 <= len(x.split()) <= 9]
 
 
-def make_one(source, settings, st, rng):
+class _Sub:
+    """The job object the analyze/render functions expect, mapped onto one slice of the whole run."""
+
+    def __init__(self, outer, i, n, label):
+        self.outer, self.i, self.n, self.label = outer, i, max(1, n), label
+        self.result = None
+
+    def update(self, stage, pct=None):
+        if self.outer:
+            frac = max(0.0, min(1.0, float(pct))) if pct is not None else 0.0
+            self.outer.update(f"{self.i + 1}/{self.n} · {self.label} · {stage}", (self.i + frac * 0.95) / self.n)
+
+    def cancelled(self):
+        return bool(self.outer and self.outer.cancelled())
+
+
+def make_one(source, settings, st, rng, job=None):
     from . import server
-    path = fetch(source["url"], settings)
+    job = job or _Sub(None, 0, 1, "")
+    job.update("video indiriliyor", 0.02)
+    path = fetch(source["url"], settings, lambda m, f: job.update(m, 0.02 + 0.1 * f), job.cancelled)
     proj = project.open_project(str(path))
     if proj["duration"] < float(settings.get("auto_min_sec", 180)):
         raise Skip("video çok kısa")
     # the user's profile looks best with FULL-frame vertical crops, so never blurred padding
     s = dict(settings, min_len=settings.get("auto_min_len", 20), max_len=settings.get("auto_max_len", 45),
              clip_count=6, tag_auto=True, layout="crop", allow_pad=False)
-    job = jobs.Job("auto")
     server.do_analyze(job, proj, s)
     used = st["used"].get(source["id"], [])
     cands = [c for c in sorted(proj["clips"], key=lambda c: -c.get("score", 0)) if not _overlaps(c, used)]
@@ -269,16 +296,26 @@ def make_one(source, settings, st, rng):
     for k in ("layout", "allow_pad"):                       # an AI/clip-level override must not bring the blur back
         (c.get("ov") or {}).pop(k, None)
     ids = {c["id"]}
-    server.do_render(jobs.Job("auto"), proj, s, ids)
+    server.do_render(job, proj, s, ids)
     server.make_tags(proj, ids, s)
     out = server._out_dir(proj, s) / c["versions"][-1]["file"]
     try:
         sents = _clip_sentences(proj, c, s)
     except Exception:
         sents = []
-    title, desc, tags = build_meta(c, source, sents)
-    yt_id = youtube_api.upload(out, title, desc, tags)
-    return {"yt_id": yt_id, "title": title, "range": [c["start"], c["end"]], "file": str(out)}
+    title, desc, tags = build_meta(c, source, sents, upper=s.get("title_upper", True))
+    return {"file": str(out), "title": title, "desc": desc, "tags": tags, "range": [c["start"], c["end"]],
+            "source_id": source["id"], "source_title": source["title"]}
+
+
+def send(item, st, today):
+    """Upload one rendered short (private) and book it."""
+    yt_id = youtube_api.upload(item["file"], item["title"], item["desc"], item["tags"])
+    st["uploads"].append({"date": today.isoformat(), "yt_id": yt_id, "title": item["title"], "source_id": item["source_id"],
+                          "source_title": item["source_title"], "file": item["file"], "kind": item.get("kind", "elle"),
+                          "period": item.get("period", "")})
+    log(f"  yüklendi (özel): {item['title']} -> https://studio.youtube.com/video/{yt_id}/edit")
+    return yt_id
 
 
 # ------------------------------------------------------------------ notification + report
@@ -299,8 +336,10 @@ def toast(title, msg):
 
 def write_report(st):
     lines = ["Otomatik yüklenen kısa videolar (hepsi ÖZEL; Studio > İçerik > Shorts'tan planla)", ""]
-    for u in sorted(st["uploads"], key=lambda u: u["date"], reverse=True)[:60]:
+    for u in list(reversed(st["uploads"]))[:60]:
         lines.append(f"{u['date']}  {u['title']}\n    kaynak: {u['source_title']}\n    https://studio.youtube.com/video/{u['yt_id']}/edit")
+    for u in st["pending"]:
+        lines.append(f"BEKLİYOR (yüklenecek)  {u['title']}\n    dosya: {u['file']}")
     try:
         (_dir() / "rapor.txt").write_text("\n".join(lines), encoding="utf-8")
     except OSError:
@@ -309,15 +348,23 @@ def write_report(st):
 
 # ------------------------------------------------------------------ run
 class _Lock:
+    """One automatic run at a time, also between the app and the scheduled task (two processes)."""
+
     def __enter__(self):
         self.p = _dir() / "run.lock"
         try:
-            if self.p.exists() and time.time() - self.p.stat().st_mtime > 6 * 3600:
+            if self.p.exists() and time.time() - self.p.stat().st_mtime > 4 * 3600:
                 self.p.unlink()
             self.fd = os.open(str(self.p), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
-            raise RuntimeError("Otomatik mod zaten çalışıyor.")
+            raise RuntimeError("Otomatik yükleme zaten çalışıyor (belki arka planda). Bitince tekrar dene.")
         return self
+
+    def touch(self):
+        try:
+            os.utime(self.p)
+        except OSError:
+            pass
 
     def __exit__(self, *a):
         try:
@@ -327,91 +374,194 @@ class _Lock:
             pass
 
 
-def run(settings=None, today=None, dry=False, rng=None):
+def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
+    """count=None: the scheduled weekly set. count=N: N shorts right now (button in the app)."""
     settings = settings or config.load_settings()
     today = today or dt.date.today()
     rng = rng or random.Random()
+    kind = "haftalik" if count is None else "elle"
+    period = period_start(today).isoformat()
     st = load_state()
-    need, day, week = quota(st, settings, today)
-    log(f"Bugün {day}, bu hafta {week} klip yüklenmiş. Hedef: günde {settings.get('auto_per_day')}, haftada {settings.get('auto_week_cap')}. Şimdi yüklenecek: {need}.")
-    if need <= 0:
+    need = quota(st, settings, today) if count is None else max(0, int(count))
+    waiting = len(st["pending"])
+    if not dry and need <= 0 and not waiting:
+        log("Yapılacak iş yok.")
         return {"uploaded": 0, "need": 0}
-    videos = list_videos(settings.get("auto_channel", ""), float(settings.get("auto_min_sec", 180)))
-    order, n_excl = pick_videos(videos, st, settings, need, rng)
-    log(f"Kanalda {len(videos)} uzun video, {n_excl} tanesi hariç tutuldu.")
-    if not order:
-        raise RuntimeError("Kullanılabilir video yok (hepsi hariç tutulmuş ya da kanal boş).")
-    if dry:
-        for v in order[:need]:
-            log(f"[deneme] seçilecek: {v['title']} ({v['id']})")
-        return {"uploaded": 0, "need": need, "would": [v["id"] for v in order[:need]]}
-    done, tries, failures = [], 0, []
-    with _Lock():
-        for v in order:
-            if len(done) >= need or tries >= need + 4:
-                break
-            tries += 1
-            log(f"Video: {v['title']} ({v['id']})")
-            try:
-                r = make_one(v, settings, st, rng)
-            except Skip as e:
-                log(f"  atlandı: {e}")
-                st["done"][v["id"]] = {"title": v["title"], "date": today.isoformat()}
+    if not dry:
+        youtube_api.access_token()                       # signed in? find out before hours of work
+    with _Lock() as lock:
+        st = load_state()
+        done, failures, stopped = [], [], None
+        winsys.keep_awake(True)
+        try:
+            # 1) shorts that are already rendered and only need uploading
+            for item in list(st["pending"]):
+                if dry:
+                    break
+                if not os.path.isfile(item["file"]):
+                    st["pending"].remove(item)
+                    continue
+                try:
+                    send(item, st, today)
+                except youtube_api.UploadLimit as e:
+                    stopped = str(e)
+                    break
+                except youtube_api.AuthError:
+                    raise
+                except Exception as e:
+                    failures.append(str(e)[:120])
+                    continue
+                st["pending"].remove(item)
+                done.append(item)
                 save_state(st)
-                continue
-            except youtube_api.AuthError as e:
-                log(f"  YouTUBE GİRİŞİ: {e}")
-                toast("Klip Atölyesi: YouTube girişi gerekli", str(e)[:200])
-                raise
-            except Exception as e:
-                log(f"  hata: {e.__class__.__name__}: {e}")
-                log(traceback.format_exc(limit=3))
-                failures.append(str(e)[:120])
-                continue
-            st["done"][v["id"]] = {"title": v["title"], "date": today.isoformat()}
-            st["used"].setdefault(v["id"], []).append(r["range"])
-            st["uploads"].append({"date": today.isoformat(), "yt_id": r["yt_id"], "title": r["title"], "source_id": v["id"],
-                                  "source_title": v["title"], "file": r["file"]})
-            done.append(r)
-            save_state(st)
-            log(f"  yüklendi (özel): {r['title']} -> https://studio.youtube.com/video/{r['yt_id']}/edit")
-        write_report(st)
-    day, week = counts(st, today)
-    cap = int(settings.get("auto_week_cap", 14))
-    wk = _week_key(today)
-    if (today.weekday() == 6 or week >= cap) and st.get("notified_week") != wk and week:
-        toast("Klip Atölyesi", f"Bu hafta {week} klip YouTube'a özel olarak yüklendi. Studio'dan izleyip planlayabilirsin.")
-        st["notified_week"] = wk
-        save_state(st)
-    elif not done:
-        toast("Klip Atölyesi", "Bugün klip yüklenemedi: " + (failures[0] if failures else "uygun video çıkmadı") + ". Ayrıntı: veri\\auto\\log.txt")
-    return {"uploaded": len(done), "need": need, "failures": failures}
+                if count is not None:
+                    need -= 1
+            if count is None:
+                need = quota(st, settings, today)
+            if need <= 0 or stopped:
+                write_report(st)
+                save_state(st)
+                return _finish(st, done, failures, stopped, need, kind)
+
+            # 2) new ones, each from a different video
+            if job:
+                job.update("Kanaldaki videolar listeleniyor...", 0.01)
+            videos = list_videos(settings.get("auto_channel", ""), float(settings.get("auto_min_sec", 180)))
+            order, n_excl = pick_videos(videos, st, settings, need, rng)
+            log(f"Kanalda {len(videos)} uzun video, {n_excl} tanesi hariç tutuldu.")
+            if not order:
+                raise RuntimeError("Kullanılabilir video yok (hepsi hariç tutulmuş ya da kanal boş).")
+            if dry:
+                return {"uploaded": 0, "need": need, "videos": len(videos), "excluded": n_excl,
+                        "would": [v["title"] for v in order[:need]],
+                        "left_out": [v["title"] for v in videos if excluded(v, settings.get("auto_exclude", ""))]}
+            queue = list(order)
+            if len(queue) < need:                        # fewer videos than shorts: a second, different moment from some
+                log(f"Yalnızca {len(order)} uygun video var; kalan klipler bazı videoların başka anlarından çıkacak.")
+                queue += order + order
+            made = 0
+            for tries, v in enumerate(queue):
+                if made >= need or tries >= need * 2 + 6:
+                    break
+                if job and job.cancelled():
+                    raise Cancelled()
+                lock.touch()
+                log(f"Video: {v['title']} ({v['id']})")
+                sub = _Sub(job, made, need, v["title"][:40])
+                try:
+                    item = make_one(v, settings, st, rng, sub)
+                except Cancelled:
+                    raise
+                except Skip as e:
+                    log(f"  atlandı: {e}")
+                    st["done"][v["id"]] = {"title": v["title"], "date": today.isoformat()}
+                    save_state(st)
+                    continue
+                except Exception as e:
+                    log(f"  hata: {e.__class__.__name__}: {e}")
+                    log(traceback.format_exc(limit=3))
+                    failures.append(str(e)[:160])
+                    if len(failures) >= 4 and not done:
+                        break                            # something is broken, do not grind through everything
+                    continue
+                item.update(kind=kind, period=period)
+                st["done"][v["id"]] = {"title": v["title"], "date": today.isoformat()}
+                st["used"].setdefault(v["id"], []).append(item["range"])
+                made += 1
+                sub.update("YouTube'a yükleniyor (özel)", 0.97)
+                try:
+                    send(item, st, today)
+                    done.append(item)
+                except youtube_api.UploadLimit as e:
+                    st["pending"].append(item)
+                    stopped = str(e)
+                except youtube_api.AuthError:
+                    st["pending"].append(item)
+                    save_state(st)
+                    raise
+                except Exception as e:
+                    log(f"  yüklenemedi, sonra tekrar denenecek: {e}")
+                    st["pending"].append(item)
+                    failures.append(str(e)[:160])
+                save_state(st)
+                if stopped:
+                    break
+        except youtube_api.AuthError as e:
+            log(f"YouTube girişi: {e}")
+            toast("Klip Atölyesi: YouTube girişi gerekli", str(e)[:200])
+            raise
+        finally:
+            winsys.keep_awake(False)
+            write_report(st)
+        return _finish(st, done, failures, stopped, need, kind)
+
+
+def _finish(st, done, failures, stopped, need, kind):
+    n = len(done)
+    if stopped:
+        toast("Klip Atölyesi", f"{n} klip yüklendi; YouTube günlük sınırı doldu, kalanlar sonraki çalışmada yüklenecek.")
+    elif n:
+        toast("Klip Atölyesi", f"{n} klip YouTube'a özel olarak yüklendi. Studio'dan izleyip planlayabilirsin.")
+    else:
+        toast("Klip Atölyesi", "Klip yüklenemedi: " + (failures[0] if failures else "uygun video çıkmadı"))
+    log(f"Bitti: {n} yüklendi, bekleyen {len(st['pending'])}.")
+    return {"uploaded": n, "need": need, "failures": failures, "limit": stopped, "waiting": len(st["pending"])}
+
+
+def overview(settings, today=None):
+    """Everything the app's "Otomatik" section shows."""
+    today = today or dt.date.today()
+    st = load_state()
+    task = read_json(_dir() / "gorev.json", None) or {}
+    next_run = ""
+    if task.get("on"):
+        start = max(st.get("start") or "", today.isoformat())
+        next_run = next_sunday(dt.date.fromisoformat(start)).isoformat()
+        if quota(st, settings, today) > 0 and st.get("start") and st["start"] <= today.isoformat():
+            next_run = today.isoformat()
+    return dict(youtube_api.status(), on=bool(task.get("on")), time=task.get("time") or settings.get("auto_time"),
+                next_run=next_run, pending=len(st["pending"]),
+                uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title")} for u in list(reversed(st["uploads"]))[:30]])
+
+
+def set_schedule(on, time_text, today=None):
+    today = today or dt.date.today()
+    st = load_state()
+    if on:
+        winsys.register_task(time_text)
+        if not st.get("start") or st["start"] < today.isoformat():
+            st["start"] = next_sunday(today).isoformat()
+    else:
+        winsys.unregister_task()
+        st["start"] = ""
+    save_state(st)
+    write_json(_dir() / "gorev.json", {"on": bool(on), "time": time_text})
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    os.environ.setdefault("PYTHONUTF8", "1")
+    winsys.quiet_console()
     try:
-        if "--giris" in argv:
-            name = youtube_api.login()
-            print(f"Giriş tamam. Bağlanan YouTube kanalı: {name or '(adı okunamadı)'}")
-            print("Bu doğru kanal değilse veri\\youtube\\token.json dosyasını sil ve tekrar dene.")
-            return 0
         if "--durum" in argv:
             st = load_state()
-            day, week = counts(st, dt.date.today())
-            print(f"Bugün {day}, bu hafta {week} klip yüklendi. Toplam {len(st['uploads'])}. Rapor: {_dir() / 'rapor.txt'}")
+            print(f"Toplam {len(st['uploads'])} klip yüklendi, bekleyen {len(st['pending'])}. Rapor: {_dir() / 'rapor.txt'}")
             return 0
-        res = run(dry="--deneme" in argv)
-        log(f"Bitti: {res}")
+        if "--deneme" in argv:
+            res = run(dry=True, count=int(config.load_settings().get("auto_batch", 14)))
+            for t in res.get("would", []):
+                log(f"[deneme] seçilecek: {t}")
+            return 0
+        from . import server
+        if server.self_update("app.auto", argv):          # the scheduled run also works with the newest version
+            return 0
+        log(f"Bitti: {run()}")
         return 0
     except youtube_api.AuthError as e:
-        print(str(e))
+        log(str(e))
         return 2
     except Exception as e:
         log(f"HATA: {e.__class__.__name__}: {e}")
-        if "--deneme" not in argv:
-            toast("Klip Atölyesi: otomatik mod durdu", str(e)[:200])
+        toast("Klip Atölyesi: otomatik yükleme durdu", str(e)[:200])
         return 1
 
 
