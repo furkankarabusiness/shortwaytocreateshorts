@@ -298,6 +298,22 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
           <div><label>cookies.txt dosyası (isteğe bağlı)</label><div class="row" style="flex-wrap:nowrap"><input type="text" data-k="yt_cookie_file" placeholder="Boşsa klasörlerde kendisi arar" autocomplete="off"><button id="pickcookies" type="button">Seç...</button></div></div>
         </div>
       </details>
+      <details class="sub" id="autoset">
+        <summary>Otomatik mod (her gün farklı videolardan klip yükle)</summary>
+        <div style="padding:8px 0">
+          <div class="note" style="margin:0 0 8px">Bu bölüm bilgisayarında arka planda çalışan otomatik mod içindir: kanalından her gün farklı videolardan klip çıkarır, etiket/başlık/açıklama koyar ve YouTube'a <b>özel</b> yükler. Hiçbir şeyi herkese açık yapmaz. Kurulum: OTOMATIK-KURULUM.txt</div>
+          <label>Kanal linkin</label><input type="text" data-k="auto_channel" style="width:100%" placeholder="https://www.youtube.com/@kanaladin">
+          <label style="margin-top:8px">Hiç kullanılmasın (her satıra bir video linki, numarası ya da başlıktan bir parça)</label>
+          <textarea data-k="auto_exclude" rows="3" style="width:100%" placeholder="https://youtu.be/...&#10;bir başlıktan parça"></textarea>
+          <div class="grid" style="margin-top:8px">
+            <div><label>Günde kaç klip</label><input type="number" data-k="auto_per_day" min="1" max="6"></div>
+            <div><label>Haftada en çok</label><input type="number" data-k="auto_week_cap" min="1" max="42"></div>
+            <div><label>Klip en az (sn)</label><input type="number" data-k="auto_min_len" min="10" max="60"></div>
+            <div><label>Klip en çok (sn)</label><input type="number" data-k="auto_max_len" min="15" max="90"></div>
+            <div><label>Aynı video tekrar (gün sonra)</label><input type="number" data-k="auto_gap_days" min="0" max="120"></div>
+          </div>
+        </div>
+      </details>
     </div>
   </details>
 
@@ -564,7 +580,7 @@ document.addEventListener('input',e=>{
       if(pr){ for(const kk in pr){ const el=document.querySelector('[data-k="'+kk+'"]'); if(el) el.value=pr[kk]; }
         $('#sv').textContent=document.querySelector('[data-k="caption_size"]').value; $('#yv').textContent=document.querySelector('[data-k="caption_y"]').value+'%'; }
       S.settings.caption_style=e.target.value; markGallery(); }
-    if(!['notes','out_dir','hints','fixes','tag_seeds','tag_general','tag_reserved','tag_auto','auto_clear_old'].includes(k)&&e.target.id!=='gkey') clearPv();
+    if(!['notes','out_dir','hints','fixes','tag_seeds','tag_general','tag_reserved','tag_auto','auto_clear_old','auto_channel','auto_exclude','auto_per_day','auto_week_cap','auto_min_len','auto_max_len','auto_gap_days'].includes(k)&&e.target.id!=='gkey') clearPv();
     if(PLAN_KEYS.includes(k)) liveReplanSoon();
     S.edits=(S.edits||0)+1; queueSave();
   }

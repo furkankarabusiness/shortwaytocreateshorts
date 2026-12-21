@@ -21,7 +21,9 @@ STATE = {"project": None, "port": 8765}
 LOCK = threading.RLock()
 
 INT_KEYS = {"clip_count": (1, 20), "min_len": (5, 170), "max_len": (10, 180), "fps": (24, 60),
-            "crf": (10, 28), "caption_words": (1, 6), "caption_size": (40, 160), "caption_y": (30, 90)}
+            "crf": (10, 28), "caption_words": (1, 6), "caption_size": (40, 160), "caption_y": (30, 90),
+            "auto_per_day": (1, 6), "auto_week_cap": (1, 42), "auto_min_sec": (60, 7200), "auto_min_len": (10, 60),
+            "auto_max_len": (15, 90), "auto_gap_days": (0, 120)}
 BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto"}
 CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo"}, "language": {"tr", "en", "auto"},
            "layout": {"crop", "blur"}, "yt_cookies": {"auto", "off", "firefox", "edge", "chrome", "brave"}, "closeness": {"uzak", "orta", "yakin"}, "caption_style": {"vurgulu", "sade", "kutulu", "kalin", "kalin_sari", "minimal", "altin", "kapali"}}
@@ -54,6 +56,8 @@ def _clean_settings(patch):
                 out[k] = v.strip()
         elif k == "notes":
             out[k] = str(v)[:2000]
+        elif k == "auto_exclude":
+            out[k] = str(v)[:4000]
         elif k in ("tag_seeds", "tag_general"):
             out[k] = str(v)[:300]
         elif k == "tag_reserved":

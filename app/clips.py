@@ -47,6 +47,11 @@ def build_prompt(transcript, duration, n, min_len, max_len, notes=""):
         f"Görev: Bu videodan tek başına izlenebilen ve izleyiciyi tutacak EN İYİ {n} klibi seç.\n\n"
         "Kurallar:\n"
         f"- Her klip {min_len}-{max_len} saniye uzunluğunda olsun; kısa ve tek fikirli olanı tercih et.\n"
+        "- SHORTS MANTIĞI: YouTube Shorts'ta her şey 'izlendi mi, kaydırıldı mı' oranına ve klibin sonuna kadar izlenmesine "
+        "bağlı. Bu yüzden ilk 1-3 saniye kaydırmayı durdurmalı, asıl vurucu an (espri, itiraf, şaşırtıcı fikir, net bir görüş) "
+        "ilk ~10 saniyede gelmeli, konu bitince klip biter (uzatma, tek fikir). En iyi aralık yaklaşık 20-40 saniyedir. "
+        "Sonu başa dönünce doğal duran (kapanışı açılışa gönderme yapan) klipleri tercih et. "
+        "Konuşmadan çok görüntüye bağlı, sessiz ya da bağlamsız anları seçme.\n"
         "- İLK 2 SANİYE HOOK: Klibin ilk cümlesi tek başına merak uyandırsın (çelişki, soru, itiraf, komik ya da "
         "şaşırtıcı bir cümle). En güçlü cümle klibin ortasındaysa klibi ORADA başlat; selamlama, 'şey', 'yani', "
         "'neyse' gibi ısınma konuşmalarıyla başlama.\n"
@@ -61,9 +66,10 @@ def build_prompt(transcript, duration, n, min_len, max_len, notes=""):
         "- Selamlama/tanıtım girişlerini, reklam-sponsor bölümlerini ve boş sohbeti seçme.\n"
         "- Klipler birbiriyle çakışmasın.\n"
         "- start ve end değerleri, transkriptteki saniyelere göre olsun (örn. 83.4).\n"
-        "- title: Türkçe, DOĞAL ve samimi bir vlog başlığı (MrBeast tarzı bağırma yok): tamamı büyük harf OLMASIN, "
-        "clickbait ünlemleri olmasın, en fazla 60 karakter, emoji yok. İçinde konuyu anlatan bir anahtar kelime olsun. "
-        "Örnek ton: 'annemin harçlık taktiği hâlâ işe yarıyor'.\n"
+        "- title: Türkçe, KISA, NET ve MERAK UYANDIRAN başlık: izleyen 'bu ne olabilir, ne oluyor?' desin ama konuyu tam söylemesin "
+        "(cevap klipte olsun). 2-7 kelime, en fazla 45 karakter, ünlem ve emoji yok, 'Merhaba/Bugün/Arkadaşlar' ile başlamasın. "
+        "Bazen klipte geçen çarpıcı bir cümle olduğu gibi başlık olabilir. Konuyu anlatan bir anahtar kelime geçsin. "
+        "Örnekler: 'Bunu kimse bilmiyor', 'Sabah 5te ne oldu?', 'Annemin harçlık taktiği', 'Pişman oldum'.\n"
         "- description: 1-2 cümlelik rahat, doğal Türkçe açıklama (satış dili yok) + en fazla 3 ilgili hashtag.\n"
         "- hook: klibin ilk cümlesi bağlamsızsa ekranda 2-5 saniye görünecek kısa giriş yazısı; gerek yoksa boş bırak.\n"
         "- cover_at: kapak için en iyi kareyi gösteren, videodaki saniye (yüz net, ifade güçlü, göz açık).\n"
@@ -249,8 +255,35 @@ def heuristic(transcript, duration, n, min_len, max_len, wav):
     return out
 
 
+_FILLER = ("şey", "yani", "neyse", "evet", "tamam", "selam", "merhaba", "arkadaşlar", "ee", "eee", "hmm", "işte", "ya", "hani",
+           "günaydın", "iyi", "hoş", "bu", "arada")
+_HOOKY = ("aslında", "ama", "inanamayacaksın", "itiraf", "sır", "hiç", "asla", "yanlış", "gerçek", "neden", "nasıl", "ilk",
+          "bugüne", "kimse", "herkes", "şok", "pişman", "bırak", "başla")
+
+
+def shorts_adjust(words, start, end):
+    """Small, explainable score change from what is known about Shorts: a 20-40 s clip and a strong first sentence do better,
+    a clip that opens with filler (greeting, 'şey', 'yani') or runs long does worse. Returns a value between -2 and +1.5."""
+    seg = [w for w in words if start - 0.01 <= w["s"] < end]
+    if not seg:
+        return 0.0
+    d, adj = end - start, 0.0
+    adj += 0.5 if 20 <= d <= 40 else (-0.5 if d > 50 else 0.0) + (-1.0 if d < 12 else 0.0) - (0.5 if d > 55 else 0.0)
+    first = [re.sub(r"[^\wçğıöşü]", "", w["w"].lower()) for w in seg[:3]]
+    if first and first[0] in _FILLER:
+        adj -= 1.0
+    head = " ".join(w["w"] for w in seg[:12]).lower()
+    if "?" in head or any(h in head for h in _HOOKY):
+        adj += 0.5
+    # the payoff should not sit only at the very end: a clip whose first 10 s hold under 15% of its words is slow to start
+    early = sum(1 for w in seg if w["s"] < start + 10)
+    if d > 25 and early < 0.15 * len(seg):
+        adj -= 0.5
+    return max(-2.0, min(1.5, adj))
+
+
 def build_clips(items, words, duration, min_len, max_len, n):
-    """Turn raw {start,end,title,...} items into snapped, de-duplicated clips."""
+    """Turn raw {start,end,title,...} items into snapped, de-duplicated clips, best Shorts candidates first."""
     clips = []
     for it in sorted(items, key=lambda x: -float(x.get("score", 0) or 0)):
         try:
@@ -281,10 +314,15 @@ def build_clips(items, words, duration, min_len, max_len, n):
             "cover_at": cover,
             "reason": str(it.get("reason") or ""),
             "score": max(1, min(10, score)),
+            "_adj": score + shorts_adjust(words, sn[0], sn[1]),
             "include": True, "text_override": None,
         })
-        if len(clips) >= n:
+        if len(clips) >= n * 2:
             break
+    clips.sort(key=lambda c: -c["_adj"])                    # Shorts rules reorder the picks (stable for equal values)
+    clips = clips[:n]
+    for c in clips:
+        c["score"] = max(1, min(10, int(round(c.pop("_adj")))))
     return clips
 
 

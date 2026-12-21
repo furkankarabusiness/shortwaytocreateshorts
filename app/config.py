@@ -123,6 +123,14 @@ DEFAULTS = {
     "tag_general": "shorts, youtube shorts, keşfet, kısa video, shorts vlog, günlük vlog",   # broad tags for Shorts reach, added first
     "tag_reserved": "",            # tags YouTube Studio adds by default (counted in the 500 characters, never repeated)
     "tag_auto": True,              # make the YouTube tags as soon as a clip is ready
+    "auto_channel": "https://www.youtube.com/@furkankaramemories",   # automatic mode: link of the user's own channel
+    "auto_exclude": "",            # automatic mode: videos never used (id, link or part of the title, one per line)
+    "auto_per_day": 2,             # automatic mode: shorts per day
+    "auto_week_cap": 14,           # automatic mode: shorts per week at most
+    "auto_min_sec": 180,           # automatic mode: source videos shorter than this are ignored
+    "auto_min_len": 20,            # automatic mode: Shorts sweet spot is roughly 20-40 s
+    "auto_max_len": 45,
+    "auto_gap_days": 14,           # automatic mode: the same source video is not used again within this many days
     "auto_clear_old": True,        # opening another video clears the previous video's clips from the tool (files stay on disk)
     "zoom": 1.0,
     "notes": DEFAULT_NOTES,        # free-text notes: used when picking clips and when revising

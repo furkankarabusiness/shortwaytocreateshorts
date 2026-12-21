@@ -1,0 +1,49 @@
+KLIP ATOLYESI - OTOMATIK MOD KURULUMU
+=====================================
+
+Ne yapar? Her gun, kanalindaki FARKLI videolardan birer kisa klip cikarir, etiket/baslik/aciklama koyar ve YouTube'a
+OZEL (gizli) olarak yukler. Haftada en cok 14 klip (gunde 2). Hicbir seyi herkese acik yapmaz: sen Studio'da izleyip planlarsin.
+Klipleri secerken Shorts mantigini kullanir: ilk saniyeleri vurucu, 20-40 sn arasi, tek fikirli, cumle ortasinda bitmeyen klipler.
+
+Gerekenler: bilgisayar o saatte acik olmali (kapaliysa, acilinca ilk firsatta calisir). Internet. Gemini anahtari varsa akilli secim,
+yoksa ucretsiz yerel secim. Hepsi ucretsiz.
+
+ADIM 1 - Google tarafi (bir kerelik, yaklasik 15 dakika)
+  1) https://console.cloud.google.com adresine kanalinin Google hesabiyla gir. Ustten "Yeni proje" > adi: Klip Atolyesi.
+  2) "API'ler ve hizmetler" > "Kitaplik": "YouTube Data API v3" ara > "Etkinlestir".
+  3) "OAuth izin ekrani" (Google Auth Platform): uygulama adi Klip Atolyesi, e-postan. Kitle/Kullanici turu: HARICI.
+     "Test kullanicilari"na KENDI Google e-postani ekle.
+  4) ONEMLI: Ayni yerde "Yayinlama durumu"nu "URETIMDE" (In production) yap. "Test" modunda kalirsa giris 7 gunde bozulur.
+     (Dogrulama istemez; sadece sen kullanacaksin. Giris sirasinda "Google bu uygulamayi dogrulamadi" uyarisi cikarsa
+      "Gelismis" > "Klip Atolyesi'ne git" de.)
+  5) "Kimlik bilgileri" > "Kimlik bilgisi olustur" > "OAuth istemci kimligi" > Uygulama turu: "Masaustu uygulamasi" > olustur.
+     "JSON'u indir" de.
+  6) Inen dosyanin adini  client.json  yap ve KlipAtolyesi klasorundeki  veri\youtube  klasorune koy (klasor yoksa olustur).
+
+ADIM 2 - Giris (bir kerelik)
+  otomatik-giris.bat dosyasina cift tikla. Tarayici acilir: videolari yuklemek istedigin KANALIN hesabini sec, izin ver.
+  Pencerede "Baglanan YouTube kanali: ..." yazar; dogru kanal oldugunu kontrol et.
+
+ADIM 3 - Arac icinde ayar
+  baslat.bat ile araci ac > Ayarlar > "Otomatik mod": kanal linkini yaz, istemedigin videolari "Hic kullanilmasin" kutusuna yaz
+  (video linki, numarasi ya da basliktan bir parca; her satira bir tane). Gunde 2 / haftada 14 hazir gelir.
+
+ADIM 4 - Deneme (hicbir sey yuklemez)
+  otomatik-deneme.bat: kanalini tarar, kac video buldugunu ve hangilerini sececegini yazar. Haric tuttuklarin burada gorunmemeli.
+
+ADIM 5 - Gunluk calistirma
+  otomatik-kur.bat: saat sor (varsayilan 03:00, bilgisayar baska isle mesgulken calismasin diye gece) ve Windows Gorev
+  Zamanlayicisi'na ekler. Kaldirmak icin otomatik-kaldir.bat. Hemen denemek icin otomatik-calistir.bat (uzun surebilir:
+  video indirilir, yazıya dokulur, klip islenir, yuklenir).
+
+NEREDEN BAKARIM?
+  - Bildirim: hafta dolunca ya da pazar gunu "Bu hafta N klip yuklendi" diye Windows bildirimi gelir; hata olursa da bildirim gelir.
+  - Liste: veri\auto\rapor.txt (hangi klip, hangi vlogdan, Studio linki). Ayrinti: veri\auto\log.txt
+  - Studio > Icerik > Kısa videolar: yuklenenler "Ozel" gorunur. Izle, begendigini planla/yayinla, begenmedigini sil.
+  - Studio'da bir Short'u planlarken "Ilgili video" olarak ilgili vlogunu baglayabilirsin: kisalardan vloguna gecis saglar.
+
+BILMEN GEREKENLER
+  - YouTube, onaylanmamis API projelerinden yuklenen videolari zorla OZEL yapar. Bu yuzden hepsi ozel gelir; planlamayi sen yaparsin.
+  - Giris bozulursa (sifre degisimi vb.) bildirim gelir: otomatik-giris.bat'i tekrar calistir.
+  - Her klip icin ayri bir vlog kullanilir; ayni vlog 14 gun icinde tekrar secilmez, ayni an bir daha kullanilmaz.
+  - Izlenme garantisi yoktur; klip secimi Shorts'un bilinen kurallarina gore yapilir, sonuclari Studio'dan izleyip birlikte ayarlariz.
