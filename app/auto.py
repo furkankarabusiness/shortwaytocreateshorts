@@ -1,8 +1,9 @@
 """Automatic mode: every Sunday make a set of shorts from the user's own channel (each from a DIFFERENT video), render them,
-add title/description/tags and upload them to YouTube as PRIVATE, so the user only has to watch and schedule them.
+add title/description/tags and upload them to YouTube as PRIVATE drafts. Only if the user switches planning on, the weekly
+set is planned on the free publishing slots (07:00 and 17:00), so YouTube publishes it at those times.
 
 Started by the Windows task the app sets up itself (it wakes daily; only the unfinished weekly set is worked on), or by the
-buttons in the app. Nothing is ever published.
+buttons in the app.
 
   python -m app.auto            scheduled run (does nothing before the first scheduled Sunday)
   python -m app.auto --deneme   only shows what it WOULD pick (no download, no upload)
@@ -17,8 +18,9 @@ import sys
 import time
 import traceback
 import wave
+from collections import Counter
 
-from . import clips as clips_mod, config, gemini, media, project, transcribe, winsys, youtube_api
+from . import clips as clips_mod, config, fast, gemini, media, project, tags as tags_mod, transcribe, winsys, youtube_api
 from .common import Cancelled, read_json, tr_upper, write_json
 
 
@@ -238,20 +240,86 @@ def pick_title(c, sentences=()):
     return best[:100]
 
 
-def build_meta(c, source, sentences=(), upper=True):
-    cp = c.get("copy") or {}
+def build_meta(c, source, sentences=(), upper=True, desc="", hashtags="", base_tags=()):
+    """Title from the clip; description = the channel's usual text plus a few hashtags (nothing machine-written);
+    tags = the channel's usual tags first, then the clip's own, within YouTube's 500 characters."""
     title = pick_title(c, sentences)
     if upper:
         title = tr_upper(title)
-    desc = (cp.get("desc") or c.get("description") or "").strip()
-    src = f"Tam video: {source['title']}".strip() if source.get("title") else ""
-    if src:
-        lines = desc.split("\n")
-        if lines and lines[-1].lstrip().startswith("#"):
-            desc = "\n".join(lines[:-1]).rstrip() + "\n\n" + src + "\n\n" + lines[-1]
-        else:
-            desc = (desc + "\n\n" + src).strip()
-    return title[:100], desc[:5000], list(c.get("tags") or [])
+    marks = []
+    for h in re.split(r"[\s,]+", hashtags or ""):
+        h = h.strip().lstrip("#")
+        if h and "#" + h not in marks:
+            marks.append("#" + h)
+    text = "\n\n".join(x for x in ((desc or "").strip(), " ".join(marks[:5])) if x)
+    tags = list(base_tags)
+    seen = {_fold(t) for t in tags}
+    for t in c.get("tags") or []:
+        if _fold(t) not in seen and tags_mod.tags_len(tags + [t]) <= 500:
+            tags.append(t)
+            seen.add(_fold(t))
+    return title[:100], text[:5000], tags
+
+
+# ------------------------------------------------------------------ what the channel already does
+def channel_profile(items, now=None):
+    """From the newest uploads: the description and tags the channel puts on every video (YouTube Studio's upload defaults are
+    NOT applied to uploads made by a program), and the most watched shorts."""
+    public = [v for v in items if (v.get("status") or {}).get("privacyStatus") == "public"]
+    recent = public[:30]
+    desc, base = "", []
+    if len(recent) >= 3:
+        texts = Counter(t for t in ((v.get("snippet") or {}).get("description", "").strip() for v in recent) if t)
+        if texts:
+            top, n = texts.most_common(1)[0]
+            desc = top if n >= max(3, 0.3 * len(recent)) else ""
+        have, spelling = Counter(), {}
+        for v in recent:
+            for t in (v.get("snippet") or {}).get("tags") or []:
+                have[_fold(t)] += 1
+                spelling.setdefault(_fold(t), t)
+        base = [spelling[k] for k in spelling if have[k] >= 0.6 * len(recent)]
+    now = now or dt.datetime.now(dt.timezone.utc)
+    rows = []
+    for v in public:
+        sn, m = v.get("snippet") or {}, re.fullmatch(r"PT(?:(\d+)M)?(?:(\d+)S)?", (v.get("contentDetails") or {}).get("duration", ""))
+        if not m or int(m.group(1) or 0) * 60 + int(m.group(2) or 0) > 180:
+            continue
+        when = _when(sn.get("publishedAt"))
+        views = int((v.get("statistics") or {}).get("viewCount") or 0)
+        if when and (now - when).total_seconds() >= 48 * 3600 and views:
+            rows.append((views, sn.get("title", "")))
+    return {"desc": desc, "tags": base, "top": [{"title": t, "views": n} for n, t in sorted(rows, key=lambda r: -r[0])[:3]]}
+
+
+def _when(text):
+    try:
+        return dt.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+# ------------------------------------------------------------------ publishing slots
+def parse_slots(text):
+    return sorted({(int(h), int(m)) for h, m in re.findall(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b", text or "")})
+
+
+def next_slot(now, slots, taken, lead_hours=12):
+    """The first free publishing time at least `lead_hours` away (time to look at it first). `now` is timezone-aware."""
+    for d in range(120):
+        day = (now + dt.timedelta(days=d)).date()
+        for h, m in slots:
+            t = dt.datetime(day.year, day.month, day.day, h, m).astimezone()
+            if t < now + dt.timedelta(hours=lead_hours) or any(abs((t - x).total_seconds()) < 1800 for x in taken):
+                continue
+            return t
+    return None
+
+
+def planned_times(items, st, now):
+    """Times already taken: videos waiting on YouTube (also the ones planned by hand) and our own earlier plans."""
+    texts = [(v.get("status") or {}).get("publishAt") for v in items] + [u.get("publish_utc") for u in st["uploads"]]
+    return [t for t in (_when(x) for x in texts if x) if t and t > now]
 
 
 def _clip_sentences(proj, c, s):
@@ -277,28 +345,137 @@ class _Sub:
         return bool(self.outer and self.outer.cancelled())
 
 
-def make_one(source, settings, st, rng, job=None):
+_SOFT = {"ee", "eee", "ıı", "ııı", "hmm", "şey", "yani", "evet", "tamam", "neyse", "işte", "hani", "selam", "merhaba",
+         "arkadaşlar", "ya", "peki", "aa", "ah", "eh"}
+
+
+def strong_start(words, start, end, min_len):
+    """Open on speech that matters: no silence, no 'eee, yani, merhaba' and, if a question or a surprising line starts in the
+    first seconds, on that line. Never cuts inside a word and never makes the clip shorter than min_len.
+    -> (new start, how many words were skipped)"""
+    seg = [w for w in words if start - 0.01 <= w["s"] < end]
+    if not seg:
+        return start, 0
+
+    def fits(i):
+        return end - seg[i]["s"] >= min_len
+
+    def plain(i):
+        return re.sub(r"[^\wçğıöşüâîû]", "", seg[i]["w"].replace("İ", "i").replace("I", "ı").lower())
+
+    def sentence(i):
+        out = []
+        for w in seg[i:]:
+            out.append(w["w"])
+            if re.search(r"[.?!…]$", w["w"]):
+                break
+        return " ".join(out)
+
+    def hooky(i):
+        t = sentence(i)
+        return "?" in t or any(_fold(k) in _fold(t) for k in _CURIOUS)
+
+    first = 0
+    while first + 1 < len(seg) and plain(first) in _SOFT and fits(first + 1):
+        first += 1
+    if not hooky(first):
+        for k in range(first + 1, len(seg)):
+            if seg[k]["s"] - seg[first]["s"] > 8 or not fits(k):
+                break
+            new_sentence = re.search(r"[.?!…]$", seg[k - 1]["w"]) or seg[k]["s"] - seg[k - 1]["e"] >= 0.9
+            if new_sentence and hooky(k) and _fold(plain(k)) not in clips_mod.WEAK_OPEN:
+                first = k
+                break
+    new = max(start, seg[first]["s"] - 0.12)
+    if first:
+        new = max(new, min(seg[first - 1]["e"] + 0.01, seg[first]["s"]))
+    return round(new, 2), first
+
+
+def _apply_strong_start(proj, c, s):
+    words = clips_mod.flat_words(project.load_transcript(proj))
+    new, skipped = strong_start(words, c["start"], c["end"], float(s.get("min_len", 20)) * 0.85)
+    c["start"] = new
+    if skipped and c.get("text_override"):
+        c["text_override"] = " ".join(c["text_override"].split()[skipped:])
+    project.save(proj)
+
+
+def _from_captions(source, s, st, job):
+    """Pick the moment from YouTube's captions and download just that part -> (path, offset, (start, end) inside it)."""
+    job.update("YouTube altyazısı okunuyor", 0.03)
+    meta = fast.captions(source["url"], s)
+    if meta["duration"] < float(s.get("auto_min_sec", 180)):
+        raise Skip("video çok kısa")
+    rough = {"language": "tr", "model": "youtube", "segments": meta["segments"]}
+    found, _ = clips_mod.choose(rough, meta["duration"], s, None, lambda m, f: None)
+    cands = [c for c in sorted(found, key=lambda c: -c.get("score", 0)) if not _overlaps(c, st["used"].get(source["id"], []))]
+    if not cands:
+        raise fast.NoCaptions("altyazıdan uygun an çıkmadı")
+    c = cands[0]
+    a = max(0.0, c["start"] - fast.PAD_BEFORE)
+    b = min(meta["duration"], c["end"] + fast.PAD_AFTER)
+    if job.cancelled():
+        raise Cancelled()
+    job.update("yalnızca seçilen bölüm indiriliyor", 0.08)
+    path = fast.section(meta, a, b, job.cancelled)
+    return path, a, (c["start"] - a, c["end"] - a)
+
+
+def make_one(source, settings, st, rng, job=None, ctx=None):
     from . import server
     job = job or _Sub(None, 0, 1, "")
+    ctx = ctx or {}
     t0 = time.time()
-    job.update("video indiriliyor", 0.02)
-    path = fetch(source["url"], settings, lambda m, f: job.update(m, 0.02 + 0.1 * f), job.cancelled)
-    proj = project.open_project(str(path))
-    if proj["duration"] < float(settings.get("auto_min_sec", 180)):
-        raise Skip("video çok kısa")
     # the user's profile looks best with FULL-frame vertical crops, so never blurred padding
     s = dict(settings, min_len=settings.get("auto_min_len", 20), max_len=settings.get("auto_max_len", 45),
              clip_count=6, tag_auto=True, layout="crop", allow_pad=False)
+    if ctx.get("tags"):
+        s["tag_reserved"] = ", ".join(ctx["tags"])
+    if ctx.get("top"):                                      # learn from what was watched (used by the AI picker)
+        s["notes"] = (str(s.get("notes", "")) + "\nKanalda en çok izlenen Shorts başlıkları: "
+                      + "; ".join(x["title"] for x in ctx["top"]) + ". Bu tarz konu ve açılışları öncele.").strip()
+    path, offset, rough, way = None, 0.0, None, ""
+    if settings.get("auto_fast", True):
+        try:
+            path, offset, rough = _from_captions(source, s, st, job)
+            way = "hızlı yol"
+        except (Cancelled, Skip):
+            raise
+        except fast.NoCaptions as e:
+            way = f"eski yol ({e})"
+        except Exception as e:
+            log(f"  hızlı yol çalışmadı: {e.__class__.__name__}: {str(e)[:160]}")
+            way = "eski yol (hızlı yol çalışmadı)"
+        if path is None:
+            log(f"  {way}")
+    if path is None:
+        job.update("video indiriliyor", 0.02)
+        path = fetch(source["url"], settings, lambda m, f: job.update(m, 0.02 + 0.1 * f), job.cancelled)
+    proj = project.open_project(str(path))
+    if rough is None and proj["duration"] < float(settings.get("auto_min_sec", 180)):
+        raise Skip("video çok kısa")
     t1 = time.time()
     full = s.get("whisper_model")
     have_full = proj.get("transcript_sig") == project.transcript_sig(s)
     quick = settings.get("auto_whisper", "small")
-    if quick and quick != full and not have_full:      # the whole vlog with the small model (much faster) ...
+    if rough is None and quick and quick != full and not have_full:   # the whole vlog with the small model (much faster) ...
         s = dict(s, whisper_model=quick)
     server.do_analyze(job, proj, s)
     t2 = time.time()
-    used = st["used"].get(source["id"], [])
+    used = [[a - offset, b - offset] for a, b in st["used"].get(source["id"], [])]
     cands = [c for c in sorted(proj["clips"], key=lambda c: -c.get("score", 0)) if not _overlaps(c, used)]
+    if rough:                                               # the clip that matches the moment picked from the captions
+        cands.sort(key=lambda c: -max(0.0, min(c["end"], rough[1]) - max(c["start"], rough[0])))
+    if not cands and rough:
+        sn = clips_mod.snap(clips_mod.flat_words(project.load_transcript(proj)), rough[0], rough[1], proj["duration"],
+                            float(s["min_len"]) * 0.7, float(s["max_len"]))
+        if sn and not _overlaps({"start": sn[0], "end": sn[1]}, used):
+            c = {"id": proj["next_id"], "start": sn[0], "end": sn[1], "title": "", "description": "", "hook": "",
+                 "cover_at": None, "reason": "altyazıdan seçildi", "score": 5, "include": True, "text_override": None}
+            proj["next_id"] += 1
+            proj["clips"].append(c)
+            cands = [c]
     if not cands:
         raise Skip("uygun klip çıkmadı")
     c = cands[0]
@@ -312,6 +489,19 @@ def make_one(source, settings, st, rng, job=None):
             raise
         except Exception as e:                        # better rough captions than no clip
             log(f"  altyazı yeniden yazılamadı ({e.__class__.__name__}: {str(e)[:120]}), ilk yazım kullanıldı")
+    try:
+        _apply_strong_start(proj, c, s)
+    except Exception as e:
+        log(f"  açılış ayarlanamadı ({e.__class__.__name__}: {str(e)[:120]})")
+    mode = str(s.get("auto_hook_title") or "yarisi")
+    n_before = len(st.get("uploads") or []) + len(st.get("pending") or [])
+    hooked = mode == "hep" or (mode == "yarisi" and n_before % 2 == 0)
+    c.pop("hook_title", None)
+    if hooked:
+        try:
+            c["hook_title"] = pick_title(c, _clip_sentences(proj, c, s))
+        except Exception:
+            c["hook_title"] = c.get("title") or ""
     t3 = time.time()
     server.do_render(job, proj, s, ids)
     server.make_tags(proj, ids, s)
@@ -320,11 +510,18 @@ def make_one(source, settings, st, rng, job=None):
         sents = _clip_sentences(proj, c, s)
     except Exception:
         sents = []
-    title, desc, tags = build_meta(c, source, sents, upper=s.get("title_upper", True))
+    if not c.get("title") and sents:
+        c["title"] = sents[0]
+    title, desc, tags = build_meta(c, source, sents, upper=s.get("title_upper", True),
+                                   desc=str(s.get("auto_desc") or "").strip() or ctx.get("desc", ""),
+                                   hashtags=s.get("auto_hashtags", ""), base_tags=ctx.get("tags") or ())
     took = " · ".join(f"{name} {_dur(sec)}" for name, sec in
                       (("indirme", t1 - t0), ("seçme", t2 - t1), ("altyazı", t3 - t2), ("video", time.time() - t3)))
+    if way:
+        took = f"{way} · {took}"
     log(f"  süre: {took}")
-    return {"took": took, "file": str(out), "title": title, "desc": desc, "tags": tags, "range": [c["start"], c["end"]],
+    return {"took": took, "hook_title": hooked, "file": str(out), "title": title, "desc": desc, "tags": tags,
+            "range": [round(c["start"] + offset, 2), round(c["end"] + offset, 2)],
             "source_id": source["id"], "source_title": source["title"]}
 
 
@@ -384,13 +581,22 @@ def refine(proj, c, s, model, job=None):
         c["hook"], c["description"] = "", ""
 
 
-def send(item, st, today):
-    """Upload one rendered short (private) and book it."""
-    yt_id = youtube_api.upload(item["file"], item["title"], item["desc"], item["tags"])
+def send(item, st, today, plan=None):
+    """Upload one rendered short (private), on the next free publishing time if it is to be planned, and book it."""
+    when = None
+    if plan and item.get("schedule"):
+        when = next_slot(plan["now"], plan["slots"], plan["taken"])
+    utc = when.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if when else ""
+    yt_id = youtube_api.upload(item["file"], item["title"], item["desc"], item["tags"], publish_at=utc or None)
+    if when:
+        plan["taken"].append(when)
     st["uploads"].append({"date": today.isoformat(), "yt_id": yt_id, "title": item["title"], "source_id": item["source_id"],
                           "source_title": item["source_title"], "file": item["file"], "kind": item.get("kind", "elle"),
-                          "period": item.get("period", ""), "took": item.get("took", "")})
-    log(f"  yüklendi (özel): {item['title']} -> https://studio.youtube.com/video/{yt_id}/edit")
+                          "period": item.get("period", ""), "took": item.get("took", ""), "publish_utc": utc,
+                          "publish_at": when.strftime("%d.%m %H:%M") if when else "",
+                          "hook_title": bool(item.get("hook_title"))})
+    log(f"  yüklendi ({'planlandı ' + when.strftime('%d.%m %H:%M') if when else 'özel taslak'}): {item['title']} "
+        f"-> https://studio.youtube.com/video/{yt_id}/edit")
     return yt_id
 
 
@@ -411,9 +617,11 @@ def toast(title, msg):
 
 
 def write_report(st):
-    lines = ["Otomatik yüklenen kısa videolar (hepsi ÖZEL; Studio > İçerik > Shorts'tan planla)", ""]
+    lines = ["Otomatik yüklenen kısa videolar (Studio > İçerik > Shorts)", ""]
     for u in list(reversed(st["uploads"]))[:60]:
-        lines.append(f"{u['date']}  {u['title']}\n    kaynak: {u['source_title']}\n    https://studio.youtube.com/video/{u['yt_id']}/edit")
+        when = f"  [planlandı: {u['publish_at']}]" if u.get("publish_at") else "  [taslak]"
+        mark = "  [ekranda başlık var]" if u.get("hook_title") else ""
+        lines.append(f"{u['date']}  {u['title']}{when}{mark}\n    kaynak: {u['source_title']}\n    https://studio.youtube.com/video/{u['yt_id']}/edit")
     for u in st["pending"]:
         lines.append(f"BEKLİYOR (yüklenecek)  {u['title']}\n    dosya: {u['file']}")
     try:
@@ -470,7 +678,22 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
         st = load_state()
         done, failures, stopped = [], [], None
         winsys.keep_awake(True)
+        planned = bool(settings.get("auto_publish", False)) and (count is None or need > 1)    # a trial clip stays a draft
+        ctx, plan = {}, None
         try:
+            if not dry:                                      # what the channel already does, and which times are taken
+                try:
+                    items = youtube_api.recent_uploads()
+                    ctx = channel_profile(items)
+                    st["top"] = ctx["top"]
+                    now = dt.datetime.now().astimezone()
+                    slots = parse_slots(settings.get("auto_slots", ""))
+                    if slots:
+                        plan = {"now": now, "slots": slots, "taken": planned_times(items, st, now)}
+                except youtube_api.AuthError:
+                    raise
+                except Exception as e:                       # without the list nothing is planned, to never double-book
+                    log(f"Kanal bilgisi okunamadı ({e.__class__.__name__}: {str(e)[:120]}); klipler taslak olarak yüklenecek.")
             # 1) shorts that are already rendered and only need uploading
             for item in list(st["pending"]):
                 if dry:
@@ -479,7 +702,7 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
                     st["pending"].remove(item)
                     continue
                 try:
-                    send(item, st, today)
+                    send(item, st, today, plan)
                 except youtube_api.UploadLimit as e:
                     stopped = str(e)
                     break
@@ -526,7 +749,7 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
                 log(f"Video: {v['title']} ({v['id']})")
                 sub = _Sub(job, made, need, v["title"][:40])
                 try:
-                    item = make_one(v, settings, st, rng, sub)
+                    item = make_one(v, settings, st, rng, sub, ctx)
                 except Cancelled:
                     raise
                 except Skip as e:
@@ -541,13 +764,13 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
                     if len(failures) >= 4 and not done:
                         break                            # something is broken, do not grind through everything
                     continue
-                item.update(kind=kind, period=period)
+                item.update(kind=kind, period=period, schedule=planned)
                 st["done"][v["id"]] = {"title": v["title"], "date": today.isoformat()}
                 st["used"].setdefault(v["id"], []).append(item["range"])
                 made += 1
-                sub.update("YouTube'a yükleniyor (özel)", 0.97)
+                sub.update("YouTube'a yükleniyor", 0.97)
                 try:
-                    send(item, st, today)
+                    send(item, st, today, plan)
                     done.append(item)
                 except youtube_api.UploadLimit as e:
                     st["pending"].append(item)
@@ -575,14 +798,17 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
 
 def _finish(st, done, failures, stopped, need, kind):
     n = len(done)
+    ours = {(i["source_id"], i["title"]) for i in done}
+    timed = sum(1 for u in st["uploads"][-n:] if u.get("publish_at") and (u["source_id"], u["title"]) in ours) if n else 0
     if stopped:
         toast("Klip Atölyesi", f"{n} klip yüklendi; YouTube günlük sınırı doldu, kalanlar sonraki çalışmada yüklenecek.")
     elif n:
-        toast("Klip Atölyesi", f"{n} klip YouTube'a özel olarak yüklendi. Studio'dan izleyip planlayabilirsin.")
+        toast("Klip Atölyesi", f"{n} klip yüklendi ve paylaşım saatlerine planlandı. Studio'dan bir göz at." if timed else
+              f"{n} klip YouTube'a özel olarak yüklendi. Studio'dan izleyip planlayabilirsin.")
     else:
         toast("Klip Atölyesi", "Klip yüklenemedi: " + (failures[0] if failures else "uygun video çıkmadı"))
     log(f"Bitti: {n} yüklendi, bekleyen {len(st['pending'])}.")
-    return {"uploaded": n, "need": need, "failures": failures, "limit": stopped, "waiting": len(st["pending"])}
+    return {"uploaded": n, "scheduled": timed, "need": need, "failures": failures, "limit": stopped, "waiting": len(st["pending"])}
 
 
 def overview(settings, today=None):
@@ -600,7 +826,9 @@ def overview(settings, today=None):
     yt["wrong"] = yt["signed_in"] and youtube_api.wrong_channel(settings.get("auto_channel", ""), yt)
     return dict(yt, on=bool(task.get("on")), time=task.get("time") or settings.get("auto_time"),
                 next_run=next_run, pending=len(st["pending"]),
-                uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title", "took")} for u in list(reversed(st["uploads"]))[:30]])
+                top=st.get("top") or [],
+                uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title", "took", "publish_at")}
+                         for u in list(reversed(st["uploads"]))[:30]])
 
 
 def set_schedule(on, time_text, today=None):

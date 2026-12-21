@@ -206,3 +206,47 @@ class CaptionTrack:
         roi = frame[y0:y0 + h, x0:x0 + w]
         tmp = cv2.multiply(roi, inv, scale=1.0 / 255.0)
         frame[y0:y0 + h, x0:x0 + w] = cv2.add(tmp, prem)
+
+
+class HookTitle:
+    """The clip's title, large, in the upper part of the picture for the first seconds (stops the swipe)."""
+    def __init__(self, text, secs=2.5):
+        words = [w for w in "".join(c for c in str(text or "") if ord(c) < 0x2190).split() if not w.startswith("#")]
+        self.secs = float(secs)
+        self.ov = self._render(tr_upper(" ".join(words))) if words else None
+
+    def _render(self, text):
+        max_w = int(OW * 0.86)
+        for size in range(92, 48, -4):
+            font = _font("montserrat", 900, size)
+            lines = [""]
+            for w in text.split():
+                t = (lines[-1] + " " + w).strip()
+                if font.getlength(t) <= max_w or not lines[-1]:
+                    lines[-1] = t
+                else:
+                    lines.append(w)
+            if len(lines) <= 3 and all(font.getlength(x) <= max_w for x in lines):
+                break
+        lines = lines[:3]
+        stroke = max(4, int(size * 0.12))
+        asc, desc = font.getmetrics()
+        line_h = int((asc + desc) * 0.95)
+        img = Image.new("RGBA", (OW, line_h * len(lines) + 2 * stroke + 20), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        for i, line in enumerate(lines):
+            d.text(((OW - font.getlength(line)) / 2.0, stroke + i * line_h), line, font=font, fill=(255, 255, 255, 255),
+                   stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+        arr = np.asarray(img)
+        a = arr[:, :, 3:4]
+        prem = ((arr[:, :, :3][:, :, ::-1].astype(np.uint16) * a) // 255).astype(np.uint8)
+        inv = np.repeat(255 - a, 3, axis=2).astype(np.uint8)
+        return int(OH * 0.14), np.ascontiguousarray(prem), np.ascontiguousarray(inv)
+
+    def apply(self, frame, t):
+        if self.ov is None or t >= self.secs:
+            return
+        y0, prem, inv = self.ov
+        h = prem.shape[0]
+        roi = frame[y0:y0 + h]
+        frame[y0:y0 + h] = cv2.add(cv2.multiply(roi, inv, scale=1.0 / 255.0), prem)

@@ -203,3 +203,12 @@ v0.11.1
 - Otomatik modda yazıya dökme hızlandı: video küçük modelle taranır, seçilen kısım büyük modelle yazılır.
   (İlk seferde küçük model bir kez indirilir.)
 - Yüklenen klibin yanında her adımın kaç dakika sürdüğü görünür.
+
+v0.12.0
+- Hızlı yol: an, videonun YouTube altyazısından seçilir ve yalnızca o bölüm indirilir. Altyazı yoksa eski yol çalışır ve listede yazar.
+- Güçlü açılış: klip baştaki boşluk ve "ee, yani, merhaba" olmadan, mümkünse merak uyandıran cümleyle başlar.
+- Açıklama artık sade: eski videolarındaki yazın + 3 hashtag.
+- Yüklemelerde YouTube Studio'daki varsayılan etiketlerin de eklenir (programla yüklemede YouTube onları kendisi eklemiyor).
+- Planlama KAPALI: her şey özel taslak. İstersen Ayrıntılar'dan açarsın (07:00 ve 17:00).
+- Ses seviyesi her klipte aynı (yayın standardı).
+- İlk 2,5 saniyede ekranda başlık yazısı: varsayılan olarak her iki klipten birinde (Ayrıntılar'dan değiştirilir).

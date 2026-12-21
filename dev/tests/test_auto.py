@@ -2,7 +2,7 @@
 import sys, os, json, time, tempfile, shutil, threading, http.server, datetime as dt, random, urllib.request
 sys.path.insert(0, "/home/claude/KlipAtolyesi")
 HOME = tempfile.mkdtemp(prefix="klip_home_"); os.environ["KLIP_HOME"] = HOME
-os.environ["KLIP_TAGS_OFFLINE"] = "1"; os.environ["KLIP_NO_UPDATE"] = "1"; os.environ["KLIP_YT_CHUNK"] = str(256 * 1024)
+os.environ["KLIP_TAGS_OFFLINE"] = "1"; os.environ["KLIP_FAST_OFF_TEST"] = "1"; os.environ["KLIP_NO_UPDATE"] = "1"; os.environ["KLIP_YT_CHUNK"] = str(256 * 1024)
 FAIL = []
 def check(n, c, x=""):
     print(("PASS " if c else "FAIL ") + n, "" if c else x)
@@ -101,7 +101,7 @@ st["pending"] = [{"kind": "haftalik", "period": "2026-12-27"}]
 check("manual clips do not count, uploaded and waiting scheduled ones do", auto.quota(st, S, dt.date(2026, 12, 28)) == 1)
 check("next Sunday is a new set", auto.quota(st, S, dt.date(2027, 1, 3)) == 3)
 t, d, tg = auto.build_meta({"title": "Sabah rutinim", "tags": ["shorts", "sabah rutini"], "copy": {"title": "Sabah rutinim nasıl", "desc": "Sabah rutinim\n\n#Shorts #sabah"}}, {"title": "Tam vlog adı"})
-check("meta: source video named before the hashtag line, tags passed on", d.endswith("#Shorts #sabah") and "Tam video: Tam vlog adı" in d and tg == ["shorts", "sabah rutini"], (t, d))
+check("meta: no machine-written description, tags passed on", d == "" and tg == ["shorts", "sabah rutini"], (t, d))
 check("title is CAPITAL letters with Turkish dots", t in ("SABAH RUTİNİM", "SABAH RUTİNİM NASIL"), t)
 check("capitals can be switched off", auto.build_meta({"title": "Sabah rutinim"}, {}, upper=False)[0] == "Sabah rutinim")
 
@@ -145,7 +145,7 @@ def spy_render(job, proj, settings, ids):
 server.do_render = spy_render
 toasts = []; auto.toast = lambda t, m: toasts.append((t, m))
 S = dict(config.load_settings(), use_ai=False, fps=30, crf=28, auto_channel="https://www.youtube.com/@x", auto_exclude="özel video",
-         auto_batch=3, auto_min_sec=5, auto_min_len=3, auto_max_len=6, auto_gap_days=14, auto_whisper="")
+         auto_batch=3, auto_min_sec=5, auto_min_len=3, auto_max_len=6, auto_gap_days=14, auto_whisper="", auto_fast=False)
 rec["meta"].clear()
 D = dt.date
 # one test clip right now (the button)
@@ -153,8 +153,8 @@ r = auto.run(S, today=D(2026, 12, 22), rng=random.Random(5), count=1)
 st = auto.load_state()
 check("'1 deneme klibi' uploads exactly one", r["uploaded"] == 1 and len(rec["meta"]) == 1 and st["uploads"][0]["kind"] == "elle", r)
 m0 = rec["meta"][0]
-check("uploaded private with tags, CAPITAL title and 'Tam video:' line", m0["status"]["privacyStatus"] == "private" and m0["snippet"]["tags"]
-      and m0["snippet"]["title"] == auto.tr_upper(m0["snippet"]["title"]) and "Tam video:" in m0["snippet"]["description"], m0)
+check("trial clip: private draft with tags, CAPITAL title, plain hashtags", m0["status"]["privacyStatus"] == "private" and "publishAt" not in m0["status"] and m0["snippet"]["tags"]
+      and m0["snippet"]["title"] == auto.tr_upper(m0["snippet"]["title"]) and m0["snippet"]["description"] == "#vlog #günlükvlog #türkçevlog", m0)
 check("general Shorts tags are on the uploaded video", "shorts" in [x.lower() for x in m0["snippet"]["tags"]], m0["snippet"]["tags"])
 check("auto mode renders FULL-frame crops: no blur layout, no padding, clip-level blur override removed",
       _render_seen and all(l == "crop" and a is False and all("layout" not in o and "allow_pad" not in o for o in ovs) for l, a, ovs in _render_seen), _render_seen)
@@ -230,7 +230,7 @@ for _ in range(100):
     time.sleep(0.2)
 check("'YouTube'a bağlan' button signs in", j["state"] == "done" and j["result"]["channel"] == "Furkan Kara Vlog" and call("/api/auto")[1]["channel"] == "Furkan Kara Vlog", j)
 rec["meta"].clear()
-config.save_settings({k: S[k] for k in ("auto_exclude", "auto_min_sec", "auto_min_len", "auto_max_len", "use_ai", "fps", "crf")})
+config.save_settings({k: S[k] for k in ("auto_fast", "auto_exclude", "auto_min_sec", "auto_min_len", "auto_max_len", "use_ai", "fps", "crf")})
 c, o = call("/api/auto/run", {"count": 1})
 for _ in range(600):
     j = call("/api/job/" + o["job"])[1]

@@ -27,7 +27,7 @@ INT_KEYS = {"clip_count": (1, 20), "min_len": (5, 170), "max_len": (10, 180), "f
             "crf": (10, 28), "caption_words": (1, 6), "caption_size": (40, 160), "caption_y": (30, 90),
             "auto_batch": (1, 21), "auto_min_sec": (60, 7200), "auto_min_len": (10, 60),
             "auto_max_len": (15, 90), "auto_gap_days": (0, 120)}
-BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto", "title_upper"}
+BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto", "title_upper", "auto_fast", "auto_publish"}
 CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo"}, "language": {"tr", "en", "auto"},
            "layout": {"crop", "blur"}, "yt_cookies": {"auto", "off", "firefox", "edge", "chrome", "brave"}, "closeness": {"uzak", "orta", "yakin"}, "caption_style": {"vurgulu", "sade", "kutulu", "kalin", "kalin_sari", "minimal", "altin", "kapali"}}
 

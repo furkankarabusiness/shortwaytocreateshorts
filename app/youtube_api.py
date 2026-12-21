@@ -216,12 +216,29 @@ def _err_text(e):
         return str(e)
 
 
-def upload(path, title, description, tags, privacy="private", progress=None):
-    """Resumable upload. Returns the new video id. The video is always uploaded PRIVATE here (publishing stays with the user)."""
+def recent_uploads(limit=50):
+    """The channel's newest uploads with their text, tags, views and planned publish time (read only)."""
+    def get(q):
+        with _api("GET", _base() + "/youtube/v3/" + q) as r:
+            return json.load(r).get("items") or []
+    ch = get("channels?part=contentDetails&mine=true")
+    playlist = (((ch[0] if ch else {}).get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
+    if not playlist:
+        return []
+    items = get(f"playlistItems?part=contentDetails&maxResults={min(50, limit)}&playlistId={playlist}")
+    ids = [x["contentDetails"]["videoId"] for x in items]
+    return get("videos?part=snippet,status,statistics,contentDetails&id=" + ",".join(ids)) if ids else []
+
+
+def upload(path, title, description, tags, privacy="private", progress=None, publish_at=None):
+    """Resumable upload. Returns the new video id. The video is always uploaded PRIVATE; with publish_at (UTC, RFC 3339)
+    YouTube itself makes it public at that time."""
     size = os.path.getsize(path)
     meta = {"snippet": {"title": (title or "Klip")[:100], "description": (description or "")[:5000], "tags": list(tags or []),
                         "categoryId": "22"},
             "status": {"privacyStatus": "private" if privacy != "unlisted" else "unlisted", "selfDeclaredMadeForKids": False}}
+    if publish_at:
+        meta["status"].update(privacyStatus="private", publishAt=publish_at)
     try:
         r = _api("POST", _base() + "/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", meta,
                  {"X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)})

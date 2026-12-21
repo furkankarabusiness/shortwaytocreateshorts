@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from . import config, media, reframe
-from .captions import CaptionTrack
+from .captions import CaptionTrack, HookTitle
 from .common import Cancelled
 
 OW, OH = config.OUT_W, config.OUT_H
@@ -34,12 +34,15 @@ def render_clip(proj, clip, settings, words, out_path, progress, cancel, preview
     plan = reframe.get_plan(proj, clip, settings, fps,
                             progress=lambda f, m: progress(f * 0.25, m), cancel=cancel)
     caps = CaptionTrack(words, settings)
+    hook = HookTitle(clip.get("hook_title", ""))
 
     fsz = plan.Wf * plan.Hf * 3
     dec_cmd = [media.ff(), "-hide_banner", "-loglevel", "error", "-ss", f"{start:.3f}",
                "-t", f"{dur + 0.5:.3f}", "-i", str(src), "-an",
                "-vf", f"fps={fps},{plan.vf()}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
-    fade = f"afade=t=in:d=0.04,afade=t=out:st={max(0.0, dur - 0.12):.3f}:d=0.12"
+    # even loudness (-14 LUFS, what phones play comfortably), then tiny fades so the cut does not click
+    fade = ("loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000," if settings.get("loudnorm", True) else "") \
+        + f"afade=t=in:d=0.04,afade=t=out:st={max(0.0, dur - 0.12):.3f}:d=0.12"
     enc_cmd = [media.ff(), "-y", "-hide_banner", "-loglevel", "error",
                "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{OW}x{OH}", "-r", str(fps), "-i", "-",
                "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src),
@@ -72,6 +75,7 @@ def render_clip(proj, clip, settings, words, out_path, progress, cancel, preview
                     raise RuntimeError("Videodan kare okunamadı (seçilen aralık geçersiz olabilir).")
                 plan.compose(last, i, out)
                 caps.apply(out, i / float(fps))
+                hook.apply(out, i / float(fps))
                 try:
                     enc.stdin.write(out.tobytes())
                 except (BrokenPipeError, OSError):

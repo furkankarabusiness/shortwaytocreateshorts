@@ -3,7 +3,7 @@
 Kullanıcı Türkçe konuşur. **Cevapları kısa, sade Türkçe yaz.** Hata görünce yorulabiliyor; uzun teknik açıklama yerine "ne oldu, ne yaptım, ne yapması gerek" de.
 
 ## Bu proje ne?
-Uzun yatay vloglardan seri dikey YouTube Shorts klipleri çıkaran, **kişisel kullanım için yerel bir araç**. Kullanıcı Windows PC'de (PowerShell 5.1, **Google Chrome**) çalıştırır. Docker yok. Sürüm: `app/__init__.py` (şu an 0.11.0). Uygulama içi güncelleyici bu depodan çeker ("Yeni sürüm var → Güncelle"), yani ZIP'i tekrar indirmeye gerek yoktur.
+Uzun yatay vloglardan seri dikey YouTube Shorts klipleri çıkaran, **kişisel kullanım için yerel bir araç**. Kullanıcı Windows PC'de (PowerShell 5.1, **Google Chrome**) çalıştırır. Docker yok. Sürüm: `app/__init__.py` (şu an 0.12.0). Uygulama içi güncelleyici bu depodan çeker ("Yeni sürüm var → Güncelle"), yani ZIP'i tekrar indirmeye gerek yoktur.
 
 Akış: video seç (dosya ya da YouTube linki) → yazıya dök → en iyi anları bul → klip kartlarında başlık/açıklama/altyazı düzelt → canlı önizleme → oluştur (60 fps) → revize → yükleme planı.
 
@@ -57,3 +57,10 @@ Gerçek Windows'ta, gerçek YouTube'da ve kullanıcının gerçek vlogunda **do�
 - `youtube_api.check_channel` ayardaki kanaldan farklı bir kanal bağlıysa yüklemeyi durdurur. Kanal izinleriyle verilen "Yönetici" rolü API ile yükleyemez; kanal sahibinin hesabı gerekir.
 - Otomatik modda `auto_whisper=small` tüm vlogu tarar, `auto.refine` seçilen saniyeleri `whisper_model` ile yeniden yazar. Gerçek cihazda hız ölçülmedi; her yüklemede `took` süreleri kaydedilir.
 - Depo herkese açık: kişisel bilgi (e-posta, anahtar, dosya) depoya yazılmaz.
+
+## v0.12.0
+- `app/fast.py`: an önce YouTube altyazısından seçilir, yalnızca o bölüm indirilir ve tam modelle yazılır. Altyazı yoksa/hata olursa eski yol (tüm vlog).
+- `auto.strong_start` (baştaki boşluk/dolgu atılır), `captions.HookTitle` (`auto_hook_title`: yarisi/hep/hic), ses `loudnorm` -14 LUFS.
+- Açıklama makine yazısı değil: kanalın sık kullandığı metin + `auto_hashtags`. API yüklemesi Studio varsayılanlarını ALMAZ; kanalın ortak etiketleri `channel_profile` ile eklenir.
+- **Planlama KAPALI (`auto_publish=False`).** Kullanıcı 22.12.2026'da "planlama yapma, sabah ben bakacağım" dedi; açmadan önce ona sor. Saat tercihi 07:00 ve 17:00. Haftada 1 uzun vlog + Shorts.
+- Kanal başına günlük yükleme sınırı var (sayısı açıklanmıyor); aynı gece toplu yeniden üretimden kaçın.

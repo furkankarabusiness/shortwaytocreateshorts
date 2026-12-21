@@ -137,6 +137,13 @@ DEFAULTS = {
     "auto_channel": "https://www.youtube.com/@furkankaramemories",   # automatic mode: link of the user's own channel
     "auto_exclude": DEFAULT_EXCLUDE,   # automatic mode: videos never used (id, link or part of the title, one per line)
     "auto_whisper": "small",           # picks the moment fast; captions still use whisper_model
+    "auto_fast": True,             # pick the moment from YouTube's captions and download only that part
+    "auto_publish": False,         # True: plan the weekly set on the slots below (YouTube then publishes it at that time)
+    "auto_slots": "07:00, 17:00",  # publishing times (this computer's clock)
+    "auto_desc": "",               # description of every short; empty: copied from the channel's earlier uploads
+    "auto_hashtags": "#vlog #günlükvlog #türkçevlog",   # last line of the description
+    "auto_hook_title": "yarisi",   # big title on the first seconds: "yarisi" (every other short), "hep", "hic"
+    "loudnorm": True,              # bring every short to the same loudness
     "auto_batch": 14,              # automatic mode: shorts made every Sunday
     "auto_time": "09:00",          # automatic mode: what time the computer starts working
     "auto_min_sec": 180,           # automatic mode: source videos shorter than this are ignored
