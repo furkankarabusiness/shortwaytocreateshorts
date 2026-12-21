@@ -197,3 +197,9 @@ v0.11.0 - KENDI KENDINE GUNCELLEME, MASAUSTU IKONU, PAZAR SETI
 - Haftada bir set: her pazar 14 klip (her biri farkli videodan) ozel yuklenir. Basliklar BUYUK HARF.
 - Hic kullanilmayacak videolar listesi hazir geliyor.
 - YouTube gunluk sinirina takilirsa hazirlanan klipler bekler, sonra yuklenir.
+
+v0.11.1
+- Yanlış YouTube kanalı bağlıysa araç artık yüklemez, hangi e-postayla bağlanman gerektiğini söyler.
+- Otomatik modda yazıya dökme hızlandı: video küçük modelle taranır, seçilen kısım büyük modelle yazılır.
+  (İlk seferde küçük model bir kez indirilir.)
+- Yüklenen klibin yanında her adımın kaç dakika sürdüğü görünür.

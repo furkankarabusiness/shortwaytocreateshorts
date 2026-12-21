@@ -52,3 +52,8 @@ Gerçek Windows'ta, gerçek YouTube'da ve kullanıcının gerçek vlogunda **do�
 - **Klipler HEP dolu kadraj** (blur yok). **Başlıklar BÜYÜK HARF** (kullanıcı onayladı), kısa ve merak uyandıran.
 - Doğrulanmayanlar: gerçek Windows (ikon, görev, pythonw), gerçek YouTube/Google girişi ve yükleme, gerçek kanal listesi.
 - `dev/tests/test_ui.py` eski yerleşime göre; regresyona dahil değil.
+
+## v0.11.1
+- `youtube_api.check_channel` ayardaki kanaldan farklı bir kanal bağlıysa yüklemeyi durdurur. Kanal izinleriyle verilen "Yönetici" rolü API ile yükleyemez; kanal sahibinin hesabı gerekir.
+- Otomatik modda `auto_whisper=small` tüm vlogu tarar, `auto.refine` seçilen saniyeleri `whisper_model` ile yeniden yazar. Gerçek cihazda hız ölçülmedi; her yüklemede `took` süreleri kaydedilir.
+- Depo herkese açık: kişisel bilgi (e-posta, anahtar, dosya) depoya yazılmaz.

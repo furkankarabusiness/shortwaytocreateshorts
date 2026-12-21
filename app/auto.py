@@ -16,8 +16,9 @@ import subprocess
 import sys
 import time
 import traceback
+import wave
 
-from . import config, project, winsys, youtube_api
+from . import clips as clips_mod, config, gemini, media, project, transcribe, winsys, youtube_api
 from .common import Cancelled, read_json, tr_upper, write_json
 
 
@@ -279,6 +280,7 @@ class _Sub:
 def make_one(source, settings, st, rng, job=None):
     from . import server
     job = job or _Sub(None, 0, 1, "")
+    t0 = time.time()
     job.update("video indiriliyor", 0.02)
     path = fetch(source["url"], settings, lambda m, f: job.update(m, 0.02 + 0.1 * f), job.cancelled)
     proj = project.open_project(str(path))
@@ -287,7 +289,14 @@ def make_one(source, settings, st, rng, job=None):
     # the user's profile looks best with FULL-frame vertical crops, so never blurred padding
     s = dict(settings, min_len=settings.get("auto_min_len", 20), max_len=settings.get("auto_max_len", 45),
              clip_count=6, tag_auto=True, layout="crop", allow_pad=False)
+    t1 = time.time()
+    full = s.get("whisper_model")
+    have_full = proj.get("transcript_sig") == project.transcript_sig(s)
+    quick = settings.get("auto_whisper", "small")
+    if quick and quick != full and not have_full:      # the whole vlog with the small model (much faster) ...
+        s = dict(s, whisper_model=quick)
     server.do_analyze(job, proj, s)
+    t2 = time.time()
     used = st["used"].get(source["id"], [])
     cands = [c for c in sorted(proj["clips"], key=lambda c: -c.get("score", 0)) if not _overlaps(c, used)]
     if not cands:
@@ -296,6 +305,14 @@ def make_one(source, settings, st, rng, job=None):
     for k in ("layout", "allow_pad"):                       # an AI/clip-level override must not bring the blur back
         (c.get("ov") or {}).pop(k, None)
     ids = {c["id"]}
+    if s.get("whisper_model") != full:                 # ... and only the chosen seconds with the accurate one
+        try:
+            refine(proj, c, s, full, job)
+        except Cancelled:
+            raise
+        except Exception as e:                        # better rough captions than no clip
+            log(f"  altyazı yeniden yazılamadı ({e.__class__.__name__}: {str(e)[:120]}), ilk yazım kullanıldı")
+    t3 = time.time()
     server.do_render(job, proj, s, ids)
     server.make_tags(proj, ids, s)
     out = server._out_dir(proj, s) / c["versions"][-1]["file"]
@@ -304,8 +321,67 @@ def make_one(source, settings, st, rng, job=None):
     except Exception:
         sents = []
     title, desc, tags = build_meta(c, source, sents, upper=s.get("title_upper", True))
-    return {"file": str(out), "title": title, "desc": desc, "tags": tags, "range": [c["start"], c["end"]],
+    took = " · ".join(f"{name} {_dur(sec)}" for name, sec in
+                      (("indirme", t1 - t0), ("seçme", t2 - t1), ("altyazı", t3 - t2), ("video", time.time() - t3)))
+    log(f"  süre: {took}")
+    return {"took": took, "file": str(out), "title": title, "desc": desc, "tags": tags, "range": [c["start"], c["end"]],
             "source_id": source["id"], "source_title": source["title"]}
+
+
+def _dur(sec):
+    return f"{sec / 60:.1f} dk" if sec >= 90 else f"{int(round(sec))} sn"
+
+
+def refine(proj, c, s, model, job=None):
+    """Transcribe just the chosen seconds again with the accurate model, so captions and title are right."""
+    d = project.proj_dir(proj)
+    tr = project.load_transcript(proj)
+    a, b = max(0.0, c["start"] - 2.0), min(float(proj["duration"]), c["end"] + 2.0)
+    part = d / "clip.wav"
+    if not (d / "audio.wav").exists():
+        media.extract_audio(proj["path"], d / "audio.wav")
+    with wave.open(str(d / "audio.wav"), "rb") as w:
+        rate = w.getframerate()
+        w.setpos(min(w.getnframes(), int(a * rate)))
+        data = w.readframes(int((b - a) * rate))
+        with wave.open(str(part), "wb") as out:
+            out.setparams(w.getparams())
+            out.writeframes(data)
+    if job:
+        job.update("altyazı düzgün modelle yazılıyor", 0.5)
+    new = transcribe.transcribe(part, b - a, dict(s, whisper_model=model),
+                                lambda m, f: None, job.cancelled if job else (lambda: False))
+    words = [{"w": w["w"], "s": round(w["s"] + a, 3), "e": round(w["e"] + a, 3)}
+             for seg in new["segments"] for w in seg["words"]]
+    if not words:
+        return
+    mid = lambda w: (w["s"] + w["e"]) / 2
+    segs = []
+    for seg in tr["segments"]:                       # drop the rough words of this window, keep the rest
+        keep = [w for w in seg["words"] if not a <= mid(w) <= b]
+        if keep:
+            segs.append(dict(seg, words=keep, start=keep[0]["s"], end=keep[-1]["e"],
+                             text=" ".join(w["w"] for w in keep)))
+    segs.append({"start": words[0]["s"], "end": words[-1]["e"], "text": " ".join(w["w"] for w in words), "words": words})
+    segs.sort(key=lambda x: x["start"])
+    project.save_transcript(proj, dict(tr, segments=segs), proj["transcript_sig"])
+    for w in words:                                  # never start or stop in the middle of a word
+        if w["s"] < c["start"] < w["e"]:
+            c["start"] = round(max(0.0, w["s"] - 0.05), 3)
+        if w["s"] < c["end"] < w["e"]:
+            c["end"] = round(min(float(proj["duration"]), w["e"] + 0.1), 3)
+    c.pop("text_override", None)                     # it was built from the rough words
+    said = " ".join(w["w"] for w in words if c["start"] <= mid(w) <= c["end"])
+    if gemini.ai_ready(s):
+        if s.get("ai_fix_text", True):
+            try:
+                c["text_override"] = clips_mod.fix_texts(s, [{"id": 0, "text": project.clip_text(proj, c, s)}])[0]
+            except Exception:
+                c.pop("text_override", None)
+    else:                                            # the free picker took title/hook from the rough words
+        first = next((x for x in re.split(r"(?<=[.!?…])\s+", said) if len(x.split()) >= 2), said)
+        c["title"] = " ".join(first.split()[:7]).strip(" .,;:")
+        c["hook"], c["description"] = "", ""
 
 
 def send(item, st, today):
@@ -313,7 +389,7 @@ def send(item, st, today):
     yt_id = youtube_api.upload(item["file"], item["title"], item["desc"], item["tags"])
     st["uploads"].append({"date": today.isoformat(), "yt_id": yt_id, "title": item["title"], "source_id": item["source_id"],
                           "source_title": item["source_title"], "file": item["file"], "kind": item.get("kind", "elle"),
-                          "period": item.get("period", "")})
+                          "period": item.get("period", ""), "took": item.get("took", "")})
     log(f"  yüklendi (özel): {item['title']} -> https://studio.youtube.com/video/{yt_id}/edit")
     return yt_id
 
@@ -389,6 +465,7 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
         return {"uploaded": 0, "need": 0}
     if not dry:
         youtube_api.access_token()                       # signed in? find out before hours of work
+        youtube_api.check_channel(settings.get("auto_channel", ""))
     with _Lock() as lock:
         st = load_state()
         done, failures, stopped = [], [], None
@@ -519,9 +596,11 @@ def overview(settings, today=None):
         next_run = next_sunday(dt.date.fromisoformat(start)).isoformat()
         if quota(st, settings, today) > 0 and st.get("start") and st["start"] <= today.isoformat():
             next_run = today.isoformat()
-    return dict(youtube_api.status(), on=bool(task.get("on")), time=task.get("time") or settings.get("auto_time"),
+    yt = youtube_api.status()
+    yt["wrong"] = yt["signed_in"] and youtube_api.wrong_channel(settings.get("auto_channel", ""), yt)
+    return dict(yt, on=bool(task.get("on")), time=task.get("time") or settings.get("auto_time"),
                 next_run=next_run, pending=len(st["pending"]),
-                uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title")} for u in list(reversed(st["uploads"]))[:30]])
+                uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title", "took")} for u in list(reversed(st["uploads"]))[:30]])
 
 
 def set_schedule(on, time_text, today=None):

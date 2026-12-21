@@ -7,6 +7,7 @@ import base64
 import hashlib
 import http.server
 import json
+import re
 import os
 import secrets
 import threading
@@ -116,7 +117,8 @@ def login(open_browser=True, timeout=300):
     tok["expires_at"] = time.time() + int(tok.get("expires_in", 3600)) - 60
     write_json(_dir() / "token.json", tok)
     try:
-        tok["channel"] = channel_title()
+        info = channel_info()
+        tok.update(channel=info["title"], handle=info["handle"], channel_id=info["id"])
         write_json(_dir() / "token.json", tok)
         return tok["channel"]
     except Exception:
@@ -131,7 +133,37 @@ def status():
     except AuthError:
         ok = False
     tok = read_json(_dir() / "token.json") or {}
-    return {"client": ok, "signed_in": ok and bool(tok.get("refresh_token")), "channel": tok.get("channel", "")}
+    return {"client": ok, "signed_in": ok and bool(tok.get("refresh_token")), "channel": tok.get("channel", ""),
+            "handle": tok.get("handle", "")}
+
+
+def wrong_channel(wanted, info):
+    """True only when we KNOW the signed-in channel differs from the channel link in the settings."""
+    w = urllib.parse.unquote(wanted or "")
+    m = re.search(r"(UC[\w-]{22})", w)
+    if m:
+        return bool(info.get("channel_id")) and info["channel_id"] != m.group(1)
+    m = re.search(r"@([\w.\-]+)", w)
+    have = (info.get("handle") or "").lstrip("@")
+    return bool(m and have) and m.group(1).casefold() != have.casefold()
+
+
+def check_channel(wanted):
+    """Refuse to upload to a different channel than the one the shorts are cut from."""
+    tok = read_json(_dir() / "token.json") or {}
+    if not tok.get("handle"):                      # signed in with an older version: ask YouTube once
+        try:
+            info = channel_info()
+        except Exception:
+            return
+        tok = read_json(_dir() / "token.json") or {}
+        tok.update(channel=info["title"], handle=info["handle"], channel_id=info["id"])
+        write_json(_dir() / "token.json", tok)
+    if wrong_channel(wanted, tok):
+        m = re.search(r"@[\w.\-]+", urllib.parse.unquote(wanted))
+        raise AuthError(f"Yanlış kanal bağlı: {tok.get('channel', '')} {tok.get('handle', '')}. Klipler {m.group(0) if m else wanted} "
+                        "kanalına gitmeli. 'YouTube'a bağlan'a tekrar bas ve o kanalın SAHİBİ olan e-postayı seç "
+                        "(yalnızca 'Yönetici' olan hesapla yüklenemez).")
 
 
 def save_client(text):
@@ -169,10 +201,12 @@ def _api(method, url, body=None, headers=None, raw=False, timeout=120):
     return urllib.request.urlopen(urllib.request.Request(url, data, h, method=method), timeout=timeout)
 
 
-def channel_title():
+def channel_info():
     with _api("GET", _base() + "/youtube/v3/channels?part=snippet&mine=true") as r:
         items = json.load(r).get("items") or []
-    return (items[0].get("snippet") or {}).get("title", "") if items else ""
+    it = items[0] if items else {}
+    sn = it.get("snippet") or {}
+    return {"title": sn.get("title", ""), "handle": sn.get("customUrl", ""), "id": it.get("id", "")}
 
 
 def _err_text(e):

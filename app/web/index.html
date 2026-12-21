@@ -1058,14 +1058,14 @@ async function flushSettings(){ if(!saveT||!S.settings||!S.settings.clip_count) 
 async function loadAuto(){
   let o; try{ o=await api('/api/auto'); }catch(e){ return; }
   const done=(id,v)=>$('#'+id).classList.toggle('done',!!v);
-  done('st1',o.client); done('st2',o.signed_in); done('st4',o.on);
+  done('st1',o.client); done('st2',o.signed_in&&!o.wrong); done('st4',o.on);
   $('#st1t').textContent=o.client?'Tamam':'Henüz yok';
-  $('#st2t').textContent=o.signed_in?('Bağlı'+(o.channel?': '+o.channel:'')):'Bağlı değil';
+  $('#st2t').textContent=o.signed_in?((o.wrong?'YANLIŞ KANAL: ':'Bağlı: ')+(o.channel||'')+' '+(o.handle||'')+(o.wrong?'. Ayrıntılar\'daki kanalın sahibi olan e-postayla tekrar bağlan.':'')):'Bağlı değil';
   $('#st4t').textContent=o.on?('Açık. Sıradaki: '+trDate(o.next_run)+' '+o.time):'Kapalı';
   $('#s5sub').textContent=o.on?('Her pazar '+o.time+', sıradaki '+trDate(o.next_run)):'Kanalından klip çıkarıp özel olarak yükler';
   if(document.activeElement!==$('#autotime')) $('#autotime').value=o.time||'09:00';
   $('#schedon').textContent=o.on?'Saati güncelle':'Aç'; $('#schedoff').style.display=o.on?'':'none';
-  const li=o.uploads.map(u=>`<li>${esc(u.date)} · <a href="https://studio.youtube.com/video/${esc(u.yt_id)}/edit" target="_blank" rel="noopener">${esc(u.title)}</a><br><span class="note">${esc(u.source_title)}</span></li>`).join('');
+  const li=o.uploads.map(u=>`<li>${esc(u.date)} · <a href="https://studio.youtube.com/video/${esc(u.yt_id)}/edit" target="_blank" rel="noopener">${esc(u.title)}</a><br><span class="note">${esc(u.source_title)}${u.took?' · süre: '+esc(u.took):''}</span></li>`).join('');
   $('#autolist').innerHTML=(o.pending?`<div class="note">${o.pending} klip hazır, yüklenmeyi bekliyor (sonraki çalışmada yüklenir).</div>`:'')+(li?`<ul>${li}</ul>`:'');
   if(o.job&&autoWatched!==o.job&&curJob!==o.job) watchAuto(o.job);
 }

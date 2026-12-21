@@ -145,7 +145,7 @@ def spy_render(job, proj, settings, ids):
 server.do_render = spy_render
 toasts = []; auto.toast = lambda t, m: toasts.append((t, m))
 S = dict(config.load_settings(), use_ai=False, fps=30, crf=28, auto_channel="https://www.youtube.com/@x", auto_exclude="özel video",
-         auto_batch=3, auto_min_sec=5, auto_min_len=3, auto_max_len=6, auto_gap_days=14)
+         auto_batch=3, auto_min_sec=5, auto_min_len=3, auto_max_len=6, auto_gap_days=14, auto_whisper="")
 rec["meta"].clear()
 D = dt.date
 # one test clip right now (the button)
@@ -240,5 +240,55 @@ check("'1 deneme klibi' button: job finishes and uploads one private video", j["
 c, o = call("/api/auto/schedule", {"on": True, "time": "25:00"})
 check("bad time refused", c == 400, o)
 httpd.shutdown()
-print("ALL PASS" if not FAIL else f"FAILS: {FAIL}")
+
+# ---------------- 5) wrong channel: nothing is uploaded
+tokf = youtube_api._dir() / "token.json"
+tk = json.loads(tokf.read_text(encoding="utf-8")); tk.update(channel="furkyeah", handle="@furkyeah", channel_id="UC" + "a" * 22); tokf.write_text(json.dumps(tk), encoding="utf-8")
+W_ = dict(S, auto_channel="https://www.youtube.com/@furkankaramemories/videos")
+n0 = len(rec["meta"]); n1 = len(_render_seen)
+try:
+    auto.run(W_, today=D(2027, 1, 7), rng=random.Random(3), count=1); err = ""
+except youtube_api.AuthError as e:
+    err = str(e)
+check("another channel signed in: stops BEFORE any work, names both channels", "furkyeah" in err and "@furkankaramemories" in err and len(rec["meta"]) == n0 and len(_render_seen) == n1, err)
+check("the overview marks the wrong channel", auto.overview(W_)["wrong"] and not auto.overview(dict(S, auto_channel="@FurkYeah"))["wrong"])
+check("channel compare: id links, and unknown handle never blocks",
+      youtube_api.wrong_channel("https://www.youtube.com/channel/UC" + "b" * 22, {"channel_id": "UC" + "a" * 22})
+      and not youtube_api.wrong_channel("@furkankaramemories", {"handle": ""}))
+
+# ---------------- 6) speed: small model reads the whole vlog, the accurate one only the chosen seconds
+from app import transcribe
+used_models, sliced = [], []
+def fake_analyze2(job, proj, settings):
+    used_models.append(settings.get("whisper_model"))
+    media_wav = project.proj_dir(proj) / "audio.wav"
+    import wave
+    with wave.open(str(media_wav), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b"\0\0" * int(16000 * proj["duration"]))
+    fake_analyze(job, proj, settings)
+    with server.LOCK:
+        for c in proj["clips"]: c["text_override"] = "kaba metin"
+def fake_tr(wav, dur, settings, prog, cancel):
+    import wave
+    with wave.open(str(wav), "rb") as w: sliced.append((settings["whisper_model"], w.getnframes() / w.getframerate(), dur))
+    ws = [{"w": "Düzgün", "s": 0.5, "e": 1.0}, {"w": "altyazı", "s": 1.1, "e": 1.6}, {"w": "geldi.", "s": 1.7, "e": 2.6}]
+    return {"segments": [{"start": 0.5, "end": 2.6, "text": "Düzgün altyazı geldi.", "words": ws}]}
+server.do_analyze = fake_analyze2; transcribe.transcribe = fake_tr; auto.transcribe.transcribe = fake_tr
+p_ = "/tmp/auto_src_fast.mp4"; shutil.copy("/tmp/vlog_src.mp4", p_)
+with open(p_, "ab") as f: f.write(b"\0" * 64)
+auto.fetch = lambda url, settings, *a: p_
+st = auto.load_state(); st["used"] = {}; auto.save_state(st)
+S2 = dict(S, whisper_model="large-v3-turbo", auto_whisper="small")
+item = auto.make_one(dict(vs[0], id="fastvideo01"), S2, auto.load_state(), random.Random(1))
+check("whole video with the small model, chosen part with the accurate one", used_models == ["small"] and len(sliced) == 1 and sliced[0][0] == "large-v3-turbo"
+      and sliced[0][1] <= item["range"][1] - item["range"][0] + 4.5, (used_models, sliced, item["range"]))
+pr = project.open_project(p_); words = [w["w"] for seg in project.load_transcript(pr)["segments"] for w in seg["words"]]
+done_clip = [c for c in pr["clips"] if c.get("versions")][0]
+check("captions use the accurate words, the rough override is gone", "Düzgün" in words and not done_clip.get("text_override"), (words, done_clip.get("text_override")))
+check("each upload reports where the time went", "seçme" in item["took"] and "video" in item["took"] and os.path.exists(item["file"]), item.get("took"))
+used_models.clear(); sliced.clear()
+auto.make_one(dict(vs[0], id="fastvideo02"), dict(S2, auto_whisper=""), auto.load_state(), random.Random(1))
+check("fast mode can be switched off", used_models == ["large-v3-turbo"] and not sliced, (used_models, sliced))
+
+print("\nFAILED:" if FAIL else "\nALL PASS", FAIL if FAIL else "")
 sys.exit(1 if FAIL else 0)
