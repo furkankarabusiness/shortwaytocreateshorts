@@ -218,3 +218,6 @@ v0.12.1
 
 v0.12.2
 - Kanal listesi artik Turkce basliklarla aliniyor: haric tuttugun videolar Ingilizce ceviri yuzunden kacmiyor.
+
+v0.12.3
+- Yukleme listesinde "ekranda baslik var" notu artik gorunuyor.

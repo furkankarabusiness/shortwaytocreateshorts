@@ -853,7 +853,7 @@ def overview(settings, today=None):
     return dict(yt, on=bool(task.get("on")), time=task.get("time") or settings.get("auto_time"),
                 next_run=next_run, pending=len(st["pending"]),
                 top=st.get("top") or [],
-                uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title", "took", "publish_at")}
+                uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title", "took", "publish_at", "hook_title")}
                          for u in list(reversed(st["uploads"]))[:30]])
 
 
