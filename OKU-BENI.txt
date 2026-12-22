@@ -243,3 +243,9 @@ v0.12.3
 0.14.1 - YÜKLENEN KLİPLER LİSTESİ
 - Liste duruma göre gruplandı: Planlanan, Gizli taslak, Yayında, YouTube'dan silinmiş. Durum YouTube'dan okunur.
 - İndirme/işleme süreleri artık listede yazmıyor (satırın üstüne gelince görünür).
+
+SURUM 0.15.0
+- Onay ekranindaki yukleme artik planlamadan, gizli yukler (paylasimi sen yaparsin). "Yuklerken planla" acilirsa eskisi gibi planlar.
+- Her yuklemede: video ve baslik dili Turkce, yapay zeka/degistirilmis icerik Hayir, ucretli tanitim Hayir, cocuklara ozel degil.
+- Etiketler yaklasik 500 karaktere tamamlanir (Etiket ayarlari > 500 karakteri tamamlayan etiketler).
+- Baslik onerileri begendigin tarza gore yazilir.

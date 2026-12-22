@@ -121,6 +121,12 @@ UPDATE_REPO = "furkankarabusiness/shortwaytocreateshorts"
 
 OUT_W, OUT_H = 1080, 1920
 
+DEFAULT_TAG_FILL = ("vlog, günlük vlog, gunluk vlog, türk vlog, turk vlog, türkçe vlog, turkce vlog, shorts, youtube shorts, "
+                    "shorts vlog, vlog shorts, kısa video, kisa video, türkçe shorts, turkce shorts, daily vlog, turkish vlog, "
+                    "vlogger, günlük hayat, gunluk hayat, samimi vlog, komik anlar, doğal vlog, vlog türkçe, türk youtuber, "
+                    "turk youtuber, keşfet, kesfet, chill vlog, hayattan kesitler, anı vlog, memories, türkçe kısa video, "
+                    "komik video, kamera arkası, bir günüm, yeni vlog")
+
 DEFAULTS = {
     "gemini_key": "",
     "gemini_model": "gemini-flash-latest",
@@ -137,6 +143,7 @@ DEFAULTS = {
     "allow_pad": False,            # True: open space above/below/sides and fill it with a blurred background
     "tag_seeds": "",               # fixed tags added to every clip first; empty: YouTube's own upload defaults already add them
     "tag_general": "shorts, youtube shorts, keşfet, kısa video, shorts vlog, günlük vlog",   # broad tags for Shorts reach, added first
+    "tag_fill": DEFAULT_TAG_FILL,  # general tags that top every clip up to about 500 characters
     "tag_reserved": "",            # tags YouTube Studio adds by default (counted in the 500 characters, never repeated)
     "tag_auto": True,              # make the YouTube tags as soon as a clip is ready
     "auto_channel": "https://www.youtube.com/@furkankaramemories",   # automatic mode: link of the user's own channel

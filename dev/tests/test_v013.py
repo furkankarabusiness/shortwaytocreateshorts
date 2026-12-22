@@ -169,7 +169,7 @@ st = auto.load_state()
 check("a no takes it off the list, the file stays", len(st["review"]) == 2 and os.path.isfile(gone) and st["rejected"][0]["file"] == gone)
 check("a rejected clip still counts for the week (not silently replaced)", auto.quota(st, S, dt.date(2026, 12, 29)) == 0)
 auto.set_review(c, status="onay")
-r = auto.publish_approved(settings=S)
+r = auto.publish_approved(settings=dict(S, auto_publish=True))
 st = auto.load_state()
 check("approved ones are uploaded PRIVATE with a publishing time, in order", r["uploaded"] == 2 and len(rec["meta"]) == 2 and not st["review"]
       and all(m["status"]["privacyStatus"] == "private" and m["status"]["publishAt"] for m in rec["meta"]) and len(set(r["times"])) == 2
@@ -206,6 +206,7 @@ c, data = call("/api/auto/video?id=" + rid, raw=True, hdr={"Range": "bytes=0-99"
 check("the video plays from the tool (only listed clips)", c == 206 and len(data) == 100 and call("/api/auto/video?id=../../x", raw=True)[0] == 404, c)
 check("title and yes through the page", call("/api/auto/review", {"id": rid, "title": "Sayfadan", "status": "onay"})[0] == 200 and call("/api/auto")[1]["review"][0]["title"] == "Sayfadan")
 config.save_settings({k: S[k] for k in ("auto_channel", "auto_exclude", "auto_min_sec")})
+config.save_settings({"auto_publish": True})
 c, o = call("/api/auto/publish", {})
 for _ in range(100):
     j = call("/api/job/" + o["job"])[1]
@@ -213,5 +214,23 @@ for _ in range(100):
     time.sleep(0.2)
 check("'Onaylananları planla' button uploads and plans", j["state"] == "done" and j["result"]["uploaded"] == 1 and rec["meta"][-1]["status"]["publishAt"] and not call("/api/auto")[1]["review"], j)
 httpd.shutdown()
+# ---- approval without planning (the default): private draft with the user's fixed answers and full tags
+stx = auto.load_state()
+stx["review"].append({"rid": "v015", "status": "onay", "made": "2026-12-22", "title": "TASLAK DENEMESİ", "desc": "d", "tags": ["vlog"], "edit": "",
+                     "hook_title": False, "file": gone, "source_id": "x", "source_title": "y", "kind": "elle", "period": "", "took": ""})
+for i_ in stx["review"][:-1]:
+    i_["status"] = "bekliyor"
+auto.save_state(stx)
+r = auto.publish_approved(settings=S)
+m = rec["meta"][-1]
+from app import tags as tg
+check("approved -> uploaded private with NO publishing time", r["uploaded"] == 1 and r["times"] == [] and m["status"]["privacyStatus"] == "private"
+      and "publishAt" not in m["status"], (r, m["status"]))
+check("Turkish video and title language, AI no, paid promotion no, not for kids", m["snippet"]["defaultLanguage"] == "tr"
+      and m["snippet"]["defaultAudioLanguage"] == "tr" and m["status"]["containsSyntheticMedia"] is False
+      and m["status"]["selfDeclaredMadeForKids"] is False and m["paidProductPlacementDetails"] == {"hasPaidProductPlacement": False}, m)
+check("tags are topped up to about 500 characters, no repeats", 470 <= tg.tags_len(m["snippet"]["tags"]) <= 500
+      and len({tg.tr_lower(t) for t in m["snippet"]["tags"]}) == len(m["snippet"]["tags"]), (tg.tags_len(m["snippet"]["tags"]), m["snippet"]["tags"]))
+
 print("\nFAILED:" if FAIL else "\nALL PASS", FAIL if FAIL else "")
 sys.exit(1 if FAIL else 0)

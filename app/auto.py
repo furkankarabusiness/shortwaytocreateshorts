@@ -663,13 +663,14 @@ def refine(proj, c, s, model, job=None):
         c["hook"], c["description"] = "", ""
 
 
-def send(item, st, today, plan=None):
+def send(item, st, today, plan=None, fill=""):
     """Upload one rendered short (private), on the next free publishing time if it is to be planned, and book it."""
     when = None
     if plan and item.get("schedule"):
         when = next_slot(plan["now"], plan["slots"], plan["taken"])
     utc = when.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if when else ""
-    yt_id = youtube_api.upload(item["file"], item["title"], item["desc"], item["tags"], publish_at=utc or None)
+    tags = tags_mod.fill(item["tags"], fill)             # about 500 characters on every upload
+    yt_id = youtube_api.upload(item["file"], item["title"], item["desc"], tags, publish_at=utc or None)
     if when:
         plan["taken"].append(when)
     st["uploads"].append({"date": today.isoformat(), "yt_id": yt_id, "title": item["title"], "source_id": item["source_id"],
@@ -787,7 +788,7 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
                     st["pending"].remove(item)
                     continue
                 try:
-                    send(item, st, today, plan)
+                    send(item, st, today, plan, settings.get("tag_fill", ""))
                 except youtube_api.UploadLimit as e:
                     stopped = str(e)
                     break
@@ -861,7 +862,7 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
                     continue
                 sub.update("YouTube'a yükleniyor", 0.97)
                 try:
-                    send(item, st, today, plan)
+                    send(item, st, today, plan, settings.get("tag_fill", ""))
                     done.append(item)
                 except youtube_api.UploadLimit as e:
                     st["pending"].append(item)
@@ -978,7 +979,8 @@ def set_review(rid, status=None, title=None):
 
 
 def publish_approved(job=None, settings=None, today=None):
-    """Upload every approved short and put it on the next free publishing time. Only ever started by the user's button."""
+    """Upload every approved short as a private draft (the user publishes it himself). Only if planning is switched on
+    (auto_publish) each one is also put on the next free publishing time. Only ever started by the user's button."""
     settings = settings or config.load_settings()
     today = today or dt.date.today()
     youtube_api.access_token()
@@ -988,12 +990,14 @@ def publish_approved(job=None, settings=None, today=None):
         todo = [i for i in st["review"] if i.get("status") == "onay"]
         if not todo:
             raise RuntimeError("Onayladığın klip yok.")
-        slots = parse_slots(settings.get("auto_slots", ""))
-        if not slots:
-            raise RuntimeError("Paylaşım saatleri boş (Otomatik > Ayrıntılar).")
-        now = dt.datetime.now().astimezone()
-        items = youtube_api.recent_uploads()           # without this list nothing is planned, to never double-book
-        plan = {"now": now, "slots": slots, "taken": planned_times(items, st, now)}
+        timed, plan = bool(settings.get("auto_publish")), None
+        if timed:
+            slots = parse_slots(settings.get("auto_slots", ""))
+            if not slots:
+                raise RuntimeError("Paylaşım saatleri boş (Otomatik > Ayrıntılar).")
+            now = dt.datetime.now().astimezone()
+            items = youtube_api.recent_uploads()       # without this list nothing is planned, to never double-book
+            plan = {"now": now, "slots": slots, "taken": planned_times(items, st, now)}
         times, stopped, failures = [], None, []
         winsys.keep_awake(True)
         try:
@@ -1011,7 +1015,7 @@ def publish_approved(job=None, settings=None, today=None):
                     failures.append(f"dosya yok: {item['title']}")
                     continue
                 try:
-                    send(dict(item, schedule=True, approved=True), st, today, plan)
+                    send(dict(item, schedule=timed, approved=True), st, today, plan, settings.get("tag_fill", ""))
                 except youtube_api.UploadLimit as e:
                     stopped = str(e)
                     break
@@ -1032,7 +1036,7 @@ def publish_approved(job=None, settings=None, today=None):
             copied = tiktok.export(settings)["added"]
         except Exception as e:                         # never turn a finished upload into an error
             log(f"TikTok klasörü hazırlanamadı: {e}")
-        return {"uploaded": len(times), "times": times, "failures": failures, "limit": stopped, "tiktok": copied}
+        return {"uploaded": len(times), "times": [t for t in times if t], "failures": failures, "limit": stopped, "tiktok": copied}
 
 
 def find_clip(file):

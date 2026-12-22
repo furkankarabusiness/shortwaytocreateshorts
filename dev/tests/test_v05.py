@@ -83,7 +83,7 @@ def check(name, cond, extra=""):
 
 try:
     st = call("/api/state")
-    check("version 0.14.1", st["version"] == "0.14.1", st["version"])
+    check("version 0.15.0", st["version"] == "0.15.0", st["version"])
     check("default model turbo", st["settings"]["whisper_model"] == "large-v3-turbo")
     check("out_default", bool(st["settings"].get("out_default")), st["settings"].get("out_default"))
     r = call("/api/settings", {"min_len": 4, "max_len": 9, "clip_count": 3, "closeness": "yakin", "allow_pad": False, "ai_fix_text": "true", "notes": "yüzüm uzak olsun", "out_dir": OUT})["settings"]

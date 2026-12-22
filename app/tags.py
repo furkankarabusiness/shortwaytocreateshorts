@@ -42,6 +42,17 @@ def clean_tag(t):
     return re.sub(r"\s+", " ", t).strip()
 
 
+def fill(tags, pool, reserved=""):
+    """Top the list up from `pool` until YouTube's 500 characters are (almost) used. Spelling variants count as different."""
+    res, out = parse_text(reserved), list(tags or [])
+    have = {tr_lower(t) for t in out + res}
+    for t in parse_text(pool):
+        if tr_lower(t) not in have and tags_len(res + out + [t]) <= LIMIT:
+            out.append(t)
+            have.add(tr_lower(t))
+    return out
+
+
 def parse_text(text):
     """Text typed/pasted in the tag box (commas or new lines) -> clean, de-duplicated list."""
     out, seen = [], set()

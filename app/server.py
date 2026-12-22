@@ -67,7 +67,7 @@ def _clean_settings(patch):
                 out[k] = str(v)
         elif k == "auto_exclude":
             out[k] = str(v)[:4000]
-        elif k in ("tag_seeds", "tag_general"):
+        elif k in ("tag_seeds", "tag_general", "tag_fill"):
             out[k] = str(v)[:300]
         elif k == "tag_reserved":
             out[k] = str(v)[:600]
@@ -391,6 +391,11 @@ def make_tags(proj, ids, settings, only_missing=False):
             words = []
         r = tags_mod.make(words, c.get("title", ""), c.get("description", ""), settings.get("tag_seeds", ""), sug,
                            general=settings.get("tag_general", ""), reserved=settings.get("tag_reserved", ""))
+        for t in tags_mod.fill(r["tags"], settings.get("tag_fill", ""), settings.get("tag_reserved", "")):
+            if t not in r["tags"]:
+                r["tags"].append(t)
+                r["src"][t] = "genel"
+        r["chars"] = tags_mod.tags_len(tags_mod.parse_text(settings.get("tag_reserved", "")) + r["tags"])
         with LOCK:
             c["tags"] = r["tags"]
             c["tags_info"] = {"mode": r["mode"], "ok": r["ok"], "asked": r["asked"], "chars": r["chars"], "reserved": r.get("reserved_chars", 0), "src": r["src"]}

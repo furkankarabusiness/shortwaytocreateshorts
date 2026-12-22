@@ -114,7 +114,7 @@ check("a title never ends on a dangling word or a full stop", auto.pick_title({"
 check("title is capped at 100 chars", len(auto.pick_title({"title": "a " * 80})) <= 100)
 check("default channel is the user's channel", config.DEFAULTS["auto_channel"].endswith("@furkankaramemories"))
 p2 = clips_mod.build_prompt({"segments": [{"start": 0, "end": 1, "text": "x", "words": []}]}, 60, 3, 20, 45)
-check("prompt asks for short, curiosity-waking titles", "MERAK UYANDIRAN" in p2 and "Bunu kimse bilmiyor" in p2)
+check("prompt asks for short, curiosity-waking titles", "MERAK UYANDIRAN" in p2 and "Sarışınlar çat" in p2)
 
 # ---------------- 4) a full automatic run (real render/tags, fake channel + fake YouTube)
 srcs = {}

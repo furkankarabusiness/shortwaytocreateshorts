@@ -75,3 +75,10 @@ Gerçek Windows'ta, gerçek YouTube'da ve kullanıcının gerçek vlogunda **do�
 ## v0.14.0
 - `app/tiktok.py`: onaylı klipler `<çıktı>/TikTok/` içine numaralı KOPYALANIR (19:00/22:00, 01.01.2027'den başlar), açıklamalar `PAYLASIM LISTESI` dosyasında ve sayfada. Bir klip yalnızca bir kez kopyalanır (`auto/tiktok.json`). TikTok'a API ile gönderim yok: resmi API kişisel yükleme aracına açık değil.
 
+## v0.14.1 / v0.15.0 (22.12.2026)
+- Yüklenen klipler listesi duruma göre gruplu (`/api/auto/status`).
+- Kullanıcı paylaşımı ve ilgili videoyu kendi yapar. `auto_publish` kapalıyken onay düğmesi yalnızca gizli yükler.
+- Her yüklemede: video ve başlık dili Türkçe, AI=hayır, ücretli tanıtım=hayır, çocuklara özel değil; etiketler `tag_fill` ile ~500'e tamamlanır. Gerçek YouTube yüklemesiyle henüz doğrulanmadı.
+- YouTube izni yalnızca upload+readonly: var olan videolar API ile düzenlenemez.
+- Beğendiği başlık tarzı: kısa, BÜYÜK HARF, konuşma dili, çoğu iki vuruşlu.
+

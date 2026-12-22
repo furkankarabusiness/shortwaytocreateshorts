@@ -245,13 +245,23 @@ def upload(path, title, description, tags, privacy="private", progress=None, pub
     YouTube itself makes it public at that time."""
     size = os.path.getsize(path)
     meta = {"snippet": {"title": (title or "Klip")[:100], "description": (description or "")[:5000], "tags": list(tags or []),
-                        "categoryId": "22"},
-            "status": {"privacyStatus": "private" if privacy != "unlisted" else "unlisted", "selfDeclaredMadeForKids": False}}
+                        "categoryId": "22", "defaultLanguage": "tr", "defaultAudioLanguage": "tr"},
+            "status": {"privacyStatus": "private" if privacy != "unlisted" else "unlisted", "selfDeclaredMadeForKids": False,
+                       "containsSyntheticMedia": False},       # "altered or AI content": no
+            "paidProductPlacementDetails": {"hasPaidProductPlacement": False}}
     if publish_at:
         meta["status"].update(privacyStatus="private", publishAt=publish_at)
+    def start(parts):
+        return _api("POST", _base() + "/upload/youtube/v3/videos?uploadType=resumable&part=" + parts,
+                    {k: v for k, v in meta.items() if k in parts.split(",")},
+                    {"X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)})
     try:
-        r = _api("POST", _base() + "/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", meta,
-                 {"X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)})
+        try:
+            r = start("snippet,status,paidProductPlacementDetails")
+        except urllib.error.HTTPError as e:
+            if e.code != 400:
+                raise
+            r = start("snippet,status")                     # the paid-promotion answer must never block an upload
     except urllib.error.HTTPError as e:
         text = _err_text(e)
         if _limit(e.code, text):
