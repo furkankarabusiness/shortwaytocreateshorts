@@ -721,6 +721,8 @@ class Handler(BaseHTTPRequestHandler):
                     proj = STATE["project"]
                     jpg = style_preview(proj, st, config.load_settings())
                 return self._send(200, jpg, "image/jpeg", {"Cache-Control": "max-age=300"})
+            if p == "/api/auto/status":
+                return self._json(auto.upload_status(config.load_settings()))
             if p == "/api/auto/video":
                 item = auto.review_item((parse_qs(u.query).get("id") or [""])[0])
                 return self._file(item["file"]) if item else self._err("Yok.", 404)

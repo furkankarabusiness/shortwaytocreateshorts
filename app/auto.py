@@ -927,7 +927,35 @@ def overview(settings, today=None):
                 next_run=next_run, pending=len(st["pending"]),
                 top=st.get("top") or [],
                 uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title", "took", "publish_at", "hook_title", "edit")}
-                         for u in list(reversed(st["uploads"]))[:30]])
+                         for u in list(reversed(st["uploads"]))[:100]])
+
+
+def upload_status(settings, now=None):
+    """What YouTube says about our uploads today: planned, private draft, public or deleted. {} if it cannot be asked
+    (not signed in, other channel, no internet): the app then goes by its own notes."""
+    info = youtube_api.status()
+    if not info["signed_in"] or youtube_api.wrong_channel(settings.get("auto_channel", ""), info):
+        return {}
+    ids = [u["yt_id"] for u in list(reversed(load_state()["uploads"]))[:100] if u.get("yt_id")]
+    try:
+        found = youtube_api.video_status(ids)
+    except Exception as e:
+        log(f"Video durumları okunamadı: {e.__class__.__name__}: {str(e)[:120]}")
+        return {}
+    now = now or dt.datetime.now(dt.timezone.utc)
+    out = {}
+    for i in ids:
+        s = found.get(i)
+        when = _when((s or {}).get("publishAt"))
+        if s is None:
+            out[i] = {"state": "silinmis"}
+        elif s.get("privacyStatus") == "public":
+            out[i] = {"state": "yayinda"}
+        elif when and when > now:
+            out[i] = {"state": "planli", "when": when.astimezone().strftime("%d.%m %H:%M"), "sort": s["publishAt"]}
+        else:
+            out[i] = {"state": "taslak"}
+    return out
 
 
 # ------------------------------------------------------------------ approval screen

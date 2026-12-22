@@ -239,3 +239,7 @@ v0.12.3
 - Açıklamayı düğmeyle kopyalarsın; dosyayı TikTok Studio'ya sürükleyip tarih ve saati orada seçersin.
 - "Onaylananları planla" dediğinde klipler klasöre kendiliğinden de girer.
 - Araç TikTok'a hiçbir şey göndermez, hiçbir dosyayı silmez.
+
+0.14.1 - YÜKLENEN KLİPLER LİSTESİ
+- Liste duruma göre gruplandı: Planlanan, Gizli taslak, Yayında, YouTube'dan silinmiş. Durum YouTube'dan okunur.
+- İndirme/işleme süreleri artık listede yazmıyor (satırın üstüne gelince görünür).

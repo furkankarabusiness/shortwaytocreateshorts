@@ -230,6 +230,16 @@ def recent_uploads(limit=50):
     return get("videos?part=snippet,status,statistics,contentDetails&id=" + ",".join(ids)) if ids else []
 
 
+def video_status(ids):
+    """{video id: status} for the ids that still exist; a deleted video is simply not in the answer (read only)."""
+    out = {}
+    for k in range(0, len(ids), 50):
+        with _api("GET", _base() + "/youtube/v3/videos?part=status&id=" + ",".join(ids[k:k + 50])) as r:
+            for x in json.load(r).get("items") or []:
+                out[x["id"]] = x.get("status") or {}
+    return out
+
+
 def upload(path, title, description, tags, privacy="private", progress=None, publish_at=None):
     """Resumable upload. Returns the new video id. The video is always uploaded PRIVATE; with publish_at (UTC, RFC 3339)
     YouTube itself makes it public at that time."""

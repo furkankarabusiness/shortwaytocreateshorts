@@ -227,7 +227,9 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
 .step.done .mark{background:var(--accent);border-color:var(--accent);color:#fff}.step .stt{font-weight:500;font-size:12.5px;color:var(--muted)}
 .step ol{margin:8px 0;padding-left:20px;font-size:13.5px;line-height:1.6}.step a{color:var(--accent)}
 #ttlist ul{list-style:none;padding:0;margin:10px 0 0;font-size:13px}#ttlist li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid var(--hair)}#ttlist li button{flex:none}
-#autolist ul{list-style:none;padding:0;margin:10px 0 0;font-size:13px}#autolist li{padding:5px 0;border-top:1px solid var(--hair)}#autolist a{color:var(--accent)}
+#autolist .hh{margin:16px 0 4px;font-size:14px}#autolist details.sub{margin-top:0}#autolist summary b{font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--fill)}
+#autolist ul{list-style:none;padding:0 0 6px 18px;margin:0;font-size:13px}#autolist li{padding:7px 0;border-top:1px solid var(--hair)}#autolist a{color:var(--ink);text-decoration:none}#autolist a:hover{color:var(--accent);text-decoration:underline}
+#autolist .ht{display:flex;justify-content:space-between;gap:12px}#autolist .ht span{flex:none;color:var(--muted)}#autolist .hs{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -1096,11 +1098,33 @@ async function loadAuto(){
   $('#schedon').textContent=o.on?'Saati güncelle':'Aç'; $('#schedoff').style.display=o.on?'':'none';
   renderReview(o);
   renderTiktok(o.tiktok);
-  const li=o.uploads.map(u=>`<li>${esc(u.date)} · <a href="https://studio.youtube.com/video/${esc(u.yt_id)}/edit" target="_blank" rel="noopener">${esc(u.title)}</a><br><span class="note">${u.publish_at?'Planlandı: '+esc(u.publish_at)+' · ':'Taslak · '}Kaynak: ${esc(u.source_title)}${u.hook_title?' · ekranda başlık var':''}${u.edit?' · '+(u.edit==='döngü'?'döngü':'mini fragman'):''}${u.took?' · '+esc(u.took):''}</span></li>`).join('');
-  const top=(o.top||[]).length?`<div class="note">En çok izlenen Shorts'ların: ${o.top.map(x=>esc(x.title)+' ('+x.views+')').join(' · ')}</div>`:'';
-  $('#autolist').innerHTML=(o.pending?`<div class="note">${o.pending} klip hazır, yüklenmeyi bekliyor (sonraki çalışmada yüklenir).</div>`:'')+top+(li?`<ul>${li}</ul>`:'');
+  renderHistory(o);
   if(o.job&&autoWatched!==o.job&&curJob!==o.job) watchAuto(o.job);
 }
+// uploaded clips, grouped by what YouTube says about them now
+const H_GROUPS=[['planli','Planlanan'],['taslak','Gizli taslak'],['yayinda','Yayında'],['silinmis',"YouTube'dan silinmiş"]];
+let hData=null, ytState={}, ytKey='', ytAt=0; const hOpen={planli:true,taslak:true,yayinda:false,silinmis:false,top:false};
+const hGroup=(key,name,n,rows)=>`<details class="sub hg" data-g="${key}"${hOpen[key]?' open':''}><summary>${name} <b>${n}</b></summary><ul>${rows}</ul></details>`;
+function drawHistory(){
+  const o=hData; if(!o) return; const by={planli:[],taslak:[],yayinda:[],silinmis:[]};
+  o.uploads.forEach(u=>{ const s=ytState[u.yt_id]||{state:u.publish_at?'planli':'taslak',when:u.publish_at}; by[s.state].push([u,s]); });
+  by.planli.reverse().sort((a,b)=>(a[1].sort||'').localeCompare(b[1].sort||''));
+  const row=([u,s])=>{ const hint=[u.edit?(u.edit==='döngü'?'döngü':'mini fragman'):'',u.hook_title?'ekranda başlık var':'',u.took||''].filter(Boolean).join(' · ');
+    const name=s.state==='silinmis'?esc(u.title):`<a href="https://studio.youtube.com/video/${esc(u.yt_id)}/edit" target="_blank" rel="noopener">${esc(u.title)}</a>`;
+    const when=s.state==='planli'&&s.when?s.when:u.date.slice(8,10)+'.'+u.date.slice(5,7);
+    return `<li title="${esc(hint)}"><div class="ht">${name}<span>${esc(when)}</span></div><div class="hs">${esc(u.source_title)}</div></li>`; };
+  const groups=H_GROUPS.filter(([k])=>by[k].length).map(([k,n])=>hGroup(k,n,by[k].length,by[k].map(row).join(''))).join('');
+  const top=(o.top||[]).length?hGroup('top','En çok izlenen Shorts\'ların',o.top.length,o.top.map(x=>`<li><div class="ht">${esc(x.title)}<span>${esc(x.views)} izlenme</span></div></li>`).join('')):'';
+  $('#autolist').innerHTML=(o.pending?`<div class="note">${o.pending} klip hazır, yüklenmeyi bekliyor (sonraki çalışmada yüklenir).</div>`:'')+(groups?'<h4 class="hh">Yüklenen klipler</h4>'+groups:'')+top;
+}
+async function renderHistory(o){
+  hData=o; drawHistory();
+  const key=o.uploads.map(u=>u.yt_id).join();
+  if(!$('#s5').open||!o.signed_in||!key||(key===ytKey&&Date.now()-ytAt<120000)) return;
+  ytKey=key; ytAt=Date.now();
+  try{ ytState=await api('/api/auto/status'); drawHistory(); }catch(e){ ytAt=0; }
+}
+$('#autolist').addEventListener('toggle',e=>{ const g=e.target.dataset&&e.target.dataset.g; if(g) hOpen[g]=e.target.open; },true);
 function watchAuto(id){ autoWatched=id; watch(id,j=>{ const r=j.result||{};
   if(r.would){ $('#autores').innerHTML=`<b>Kanalda ${r.videos} uzun video bulundu, ${r.excluded} tanesi hariç.</b><br>Seçilecek örnek: ${r.would.map(esc).join(' · ')}`+(r.left_out.length?`<br><b>Hariç:</b> ${r.left_out.map(esc).join(' · ')}`:''); }
   else if(r.times){ $('#autores').textContent=r.uploaded+' klip yüklendi ve planlandı: '+r.times.join(', ')+(r.tiktok?'. '+r.tiktok+' klip TikTok klasörüne kopyalandı':'')+(r.limit?'. YouTube günlük sınırı doldu; kalanlar listede duruyor.':'')+((r.failures||[]).length?' Sorun: '+r.failures[0]:''); }
