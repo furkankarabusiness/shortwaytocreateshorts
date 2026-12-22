@@ -175,6 +175,10 @@ check("approved ones are uploaded PRIVATE with a publishing time, in order", r["
       and all(m["status"]["privacyStatus"] == "private" and m["status"]["publishAt"] for m in rec["meta"]) and len(set(r["times"])) == 2
       and all(t.endswith(("07:00", "17:00")) for t in r["times"]), (r, [m["status"] for m in rec["meta"]]))
 check("the edited title is used", rec["meta"][0]["snippet"]["title"] == "Yeni başlık", rec["meta"][0]["snippet"]["title"])
+from app import tiktok
+tt = tiktok.overview(S)
+check("the published ones are also in the TikTok folder, ready to drag", r["tiktok"] == 2 and [i["n"] for i in tt["items"]] == [1, 2]
+      and tt["items"][0]["title"] == "Yeni başlık" and all(u["approved"] for u in st["uploads"]), (r.get("tiktok"), tt))
 
 # ---- redo an uploaded short: no title, new version on the approval screen, YouTube untouched
 n = len(rec["meta"]); old = st["uploads"][0]

@@ -233,3 +233,9 @@ v0.12.3
 - Elenen klip yalnızca listeden çıkar, dosyası silinmez.
 
 0.13.1 - Döngü, cümleden sonraki görüntüyü artık kesmiyor.
+
+0.14.0 - TIKTOK KLASÖRÜ
+- Otomatik bölümünde "TikTok klasörü": onayladığın klipler numaralı olarak kopyalanır (dosya adında gün ve saat yazar).
+- Açıklamayı düğmeyle kopyalarsın; dosyayı TikTok Studio'ya sürükleyip tarih ve saati orada seçersin.
+- "Onaylananları planla" dediğinde klipler klasöre kendiliğinden de girer.
+- Araç TikTok'a hiçbir şey göndermez, hiçbir dosyayı silmez.

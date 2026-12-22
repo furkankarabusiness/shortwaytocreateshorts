@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import winsys
 winsys.quiet_console()            # desktop icon (pythonw): give prints somewhere to go before anything else loads
 from . import tags as tags_mod
-from . import __version__, auto, winsys, youtube_api, bridge, captions, clips as clips_mod, config, copytext, gemini, jobs, localai, media, plan, project, reframe, render, revise, transcribe, updater, ytdl
+from . import __version__, auto, winsys, youtube_api, bridge, captions, clips as clips_mod, config, copytext, gemini, jobs, localai, media, plan, project, reframe, render, revise, tiktok, transcribe, updater, ytdl
 from .common import Cancelled, clean_path, read_json, safe_name, tr_upper
 
 STATE = {"project": None, "port": 8765}
@@ -62,6 +62,9 @@ def _clean_settings(patch):
         elif k == "auto_time":
             if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(v)):
                 out[k] = str(v)
+        elif k == "tiktok_start":
+            if re.fullmatch(r"\d{4}-\d\d-\d\d", str(v)):
+                out[k] = str(v)
         elif k == "auto_exclude":
             out[k] = str(v)[:4000]
         elif k in ("tag_seeds", "tag_general"):
@@ -73,6 +76,13 @@ def _clean_settings(patch):
         else:
             out[k] = str(v)
     return out
+
+
+def _open_folder(d):
+    if os.name == "nt":
+        os.startfile(str(d))      # noqa
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(d)])
 
 
 def _out_dir(proj, settings=None):
@@ -674,6 +684,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/auto":
                 j = jobs.running()
                 o = auto.overview(config.load_settings())
+                o["tiktok"] = tiktok.overview(config.load_settings())
                 o["job"] = j.id if j and j.kind in ("auto", "ytlogin") else None
                 return self._json(o)
             if p == "/api/state":
@@ -757,6 +768,13 @@ class Handler(BaseHTTPRequestHandler):
                 def work(j):
                     j.result = auto.publish_approved(j)
                 return self._json({"job": jobs.start("auto", work).id})
+            if p == "/api/tiktok/export":
+                return self._json(tiktok.export(config.load_settings()))
+            if p == "/api/tiktok/open":
+                d = tiktok.folder(config.load_settings())
+                d.mkdir(parents=True, exist_ok=True)
+                _open_folder(d)
+                return self._json({"ok": True})
             if p == "/api/auto/redo":
                 ids = [str(x) for x in data.get("ids") or []][:21]
 
@@ -1006,12 +1024,7 @@ class Handler(BaseHTTPRequestHandler):
                 proj = _need_project()
                 d = _out_dir(proj)
                 d.mkdir(parents=True, exist_ok=True)
-                if os.name == "nt":
-                    os.startfile(str(d))      # noqa
-                elif sys.platform == "darwin":
-                    subprocess.Popen(["open", str(d)])
-                else:
-                    subprocess.Popen(["xdg-open", str(d)])
+                _open_folder(d)
                 return self._json({"ok": True})
             self._err("Bulunamadı.", 404)
         except (ValueError, KeyError, FileNotFoundError, RuntimeError) as e:

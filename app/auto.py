@@ -676,7 +676,8 @@ def send(item, st, today, plan=None):
                           "source_title": item["source_title"], "file": item["file"], "kind": item.get("kind", "elle"),
                           "period": item.get("period", ""), "took": item.get("took", ""), "publish_utc": utc,
                           "publish_at": when.strftime("%d.%m %H:%M") if when else "",
-                          "hook_title": bool(item.get("hook_title")), "edit": item.get("edit", "")})
+                          "hook_title": bool(item.get("hook_title")), "edit": item.get("edit", ""),
+                          "desc": item.get("desc", ""), "approved": bool(item.get("approved"))})
     log(f"  yüklendi ({'planlandı ' + when.strftime('%d.%m %H:%M') if when else 'özel taslak'}): {item['title']} "
         f"-> https://studio.youtube.com/video/{yt_id}/edit")
     return yt_id
@@ -982,7 +983,7 @@ def publish_approved(job=None, settings=None, today=None):
                     failures.append(f"dosya yok: {item['title']}")
                     continue
                 try:
-                    send(dict(item, schedule=True), st, today, plan)
+                    send(dict(item, schedule=True, approved=True), st, today, plan)
                 except youtube_api.UploadLimit as e:
                     stopped = str(e)
                     break
@@ -997,7 +998,13 @@ def publish_approved(job=None, settings=None, today=None):
         finally:
             winsys.keep_awake(False)
             write_report(st)
-        return {"uploaded": len(times), "times": times, "failures": failures, "limit": stopped}
+        copied = 0
+        try:                                           # the same approved shorts, ready for TikTok
+            from . import tiktok
+            copied = tiktok.export(settings)["added"]
+        except Exception as e:                         # never turn a finished upload into an error
+            log(f"TikTok klasörü hazırlanamadı: {e}")
+        return {"uploaded": len(times), "times": times, "failures": failures, "limit": stopped, "tiktok": copied}
 
 
 def find_clip(file):

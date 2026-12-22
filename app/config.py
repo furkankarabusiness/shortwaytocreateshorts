@@ -150,6 +150,8 @@ DEFAULTS = {
     "auto_hook_title": "hic",      # big title on the first seconds: "hic" (user disliked it), "yarisi", "hep"
     "auto_teaser": True,           # mini trailer: the most striking sentence first (loops when it is the last one)
     "auto_review": True,           # keep new shorts on this computer until the user approves them in the app
+    "tiktok_start": "2027-01-01",  # TikTok folder: first posting day
+    "tiktok_slots": "19:00, 22:00",    # TikTok folder: posting times written into the file names
     "loudnorm": True,              # bring every short to the same loudness
     "auto_batch": 14,              # automatic mode: shorts made every Sunday
     "auto_time": "09:00",          # automatic mode: what time the computer starts working

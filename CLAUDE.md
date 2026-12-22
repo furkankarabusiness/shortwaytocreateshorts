@@ -71,3 +71,7 @@ Gerçek Windows'ta, gerçek YouTube'da ve kullanıcının gerçek vlogunda **do�
 - **Onay ekranı** (`auto_review=True`): klipler YouTube'a gitmez, `state.review`'da bekler; yükleme+planlama yalnızca "Onaylananları planla" düğmesiyle. Onay/eleme `decisions.json`'da (çalışan iş ezmesin). `auto.redo` yüklenmiş klibi yeniden üretip onaya koyar, YouTube'a dokunmaz.
 - Kullanıcının istemedikleri: sabit yorum metni, haftalık mini rapor, uzun vlog açıklama/etiket taslağı.
 - Sayfada id çakışmasına dikkat (`rvcount`, `rvall`, `s5sub` yüzünden iki hata): yeni id eklemeden önce `uniq -d` ile bak.
+
+## v0.14.0
+- `app/tiktok.py`: onaylı klipler `<çıktı>/TikTok/` içine numaralı KOPYALANIR (19:00/22:00, 01.01.2027'den başlar), açıklamalar `PAYLASIM LISTESI` dosyasında ve sayfada. Bir klip yalnızca bir kez kopyalanır (`auto/tiktok.json`). TikTok'a API ile gönderim yok: resmi API kişisel yükleme aracına açık değil.
+

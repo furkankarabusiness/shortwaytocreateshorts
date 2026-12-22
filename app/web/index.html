@@ -226,6 +226,7 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
 .step .mark{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--ink);display:inline-grid;place-items:center;font-size:12px}
 .step.done .mark{background:var(--accent);border-color:var(--accent);color:#fff}.step .stt{font-weight:500;font-size:12.5px;color:var(--muted)}
 .step ol{margin:8px 0;padding-left:20px;font-size:13.5px;line-height:1.6}.step a{color:var(--accent)}
+#ttlist ul{list-style:none;padding:0;margin:10px 0 0;font-size:13px}#ttlist li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid var(--hair)}#ttlist li button{flex:none}
 #autolist ul{list-style:none;padding:0;margin:10px 0 0;font-size:13px}#autolist li{padding:5px 0;border-top:1px solid var(--hair)}#autolist a{color:var(--accent)}
 </style>
 </head>
@@ -434,6 +435,13 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
       <div class="step" id="st4"><h4><span class="mark">4</span> Her pazar kendin yap <span class="stt" id="st4t"></span></h4>
         <div class="row"><label for="autotime" style="margin:0">Pazar saati</label><input type="time" id="autotime" value="09:00"><button class="primary jb" id="schedon">Aç</button><button class="jb" id="schedoff" style="display:none">Kapat</button></div>
         <div class="note">Bir kez "Aç" demen yeter. Bu sayfa ya da araç açık olmasa da çalışır. Bilgisayar açık ya da uykuda olmalı; tamamen kapalıysa açtığında başlar.</div>
+      </div>
+
+      <div class="step" id="tt"><h4>TikTok klasörü <span class="stt" id="ttsum"></span></h4>
+        <div class="row"><button class="primary jb" id="ttadd">Onaylananları klasöre kopyala</button><button class="jb" id="ttopen">Klasörü aç</button></div>
+        <div class="row" style="margin-top:8px"><label for="ttstart" style="margin:0">İlk paylaşım günü</label><input type="date" id="ttstart" data-k="tiktok_start"><label for="ttslots" style="margin:0">Saatler</label><input type="text" id="ttslots" data-k="tiktok_slots" style="width:140px"></div>
+        <div class="note">Dosyaları TikTok Studio'ya sürükle, açıklamayı buradan kopyala, adındaki tarih ve saati orada seç. TikTok çoğu hesapta en fazla 10 gün sonrasına planlatıyor. Araç TikTok'a hiçbir şey göndermez.</div>
+        <div id="ttlist"></div>
       </div>
 
       <details class="sub" id="autoset">
@@ -646,7 +654,7 @@ document.addEventListener('input',e=>{
       if(pr){ for(const kk in pr){ const el=document.querySelector('[data-k="'+kk+'"]'); if(el) el.value=pr[kk]; }
         $('#sv').textContent=document.querySelector('[data-k="caption_size"]').value; $('#yv').textContent=document.querySelector('[data-k="caption_y"]').value+'%'; }
       S.settings.caption_style=e.target.value; markGallery(); }
-    if(!['notes','out_dir','hints','fixes','tag_seeds','tag_general','tag_reserved','tag_auto','auto_clear_old','auto_channel','auto_exclude','auto_batch','auto_min_len','auto_max_len','auto_gap_days','title_upper','auto_fast','auto_publish','auto_slots','auto_desc','auto_hashtags','auto_hook_title','auto_teaser','auto_review'].includes(k)&&e.target.id!=='gkey') clearPv();
+    if(!['notes','out_dir','hints','fixes','tag_seeds','tag_general','tag_reserved','tag_auto','auto_clear_old','auto_channel','auto_exclude','auto_batch','auto_min_len','auto_max_len','auto_gap_days','title_upper','auto_fast','auto_publish','auto_slots','auto_desc','auto_hashtags','auto_hook_title','auto_teaser','auto_review','tiktok_start','tiktok_slots'].includes(k)&&e.target.id!=='gkey') clearPv();
     if(PLAN_KEYS.includes(k)) liveReplanSoon();
     S.edits=(S.edits||0)+1; queueSave();
   }
@@ -1087,6 +1095,7 @@ async function loadAuto(){
   if(document.activeElement!==$('#autotime')) $('#autotime').value=o.time||'09:00';
   $('#schedon').textContent=o.on?'Saati güncelle':'Aç'; $('#schedoff').style.display=o.on?'':'none';
   renderReview(o);
+  renderTiktok(o.tiktok);
   const li=o.uploads.map(u=>`<li>${esc(u.date)} · <a href="https://studio.youtube.com/video/${esc(u.yt_id)}/edit" target="_blank" rel="noopener">${esc(u.title)}</a><br><span class="note">${u.publish_at?'Planlandı: '+esc(u.publish_at)+' · ':'Taslak · '}Kaynak: ${esc(u.source_title)}${u.hook_title?' · ekranda başlık var':''}${u.edit?' · '+(u.edit==='döngü'?'döngü':'mini fragman'):''}${u.took?' · '+esc(u.took):''}</span></li>`).join('');
   const top=(o.top||[]).length?`<div class="note">En çok izlenen Shorts'ların: ${o.top.map(x=>esc(x.title)+' ('+x.views+')').join(' · ')}</div>`:'';
   $('#autolist').innerHTML=(o.pending?`<div class="note">${o.pending} klip hazır, yüklenmeyi bekliyor (sonraki çalışmada yüklenir).</div>`:'')+top+(li?`<ul>${li}</ul>`:'');
@@ -1094,7 +1103,7 @@ async function loadAuto(){
 }
 function watchAuto(id){ autoWatched=id; watch(id,j=>{ const r=j.result||{};
   if(r.would){ $('#autores').innerHTML=`<b>Kanalda ${r.videos} uzun video bulundu, ${r.excluded} tanesi hariç.</b><br>Seçilecek örnek: ${r.would.map(esc).join(' · ')}`+(r.left_out.length?`<br><b>Hariç:</b> ${r.left_out.map(esc).join(' · ')}`:''); }
-  else if(r.times){ $('#autores').textContent=r.uploaded+' klip yüklendi ve planlandı: '+r.times.join(', ')+(r.limit?'. YouTube günlük sınırı doldu; kalanlar listede duruyor.':'')+((r.failures||[]).length?' Sorun: '+r.failures[0]:''); }
+  else if(r.times){ $('#autores').textContent=r.uploaded+' klip yüklendi ve planlandı: '+r.times.join(', ')+(r.tiktok?'. '+r.tiktok+' klip TikTok klasörüne kopyalandı':'')+(r.limit?'. YouTube günlük sınırı doldu; kalanlar listede duruyor.':'')+((r.failures||[]).length?' Sorun: '+r.failures[0]:''); }
   else if('review' in r){ $('#autores').textContent=r.review+' klip onay ekranında.'+((r.failures||[]).length?' Sorun: '+r.failures[0]:''); }
   else if('uploaded' in r){ $('#autores').textContent=r.uploaded+' klip YouTube\'a yüklendi'+(r.scheduled?', '+r.scheduled+' tanesi planlandı.':' (özel taslak).')+(r.limit?' YouTube günlük sınırı doldu; kalanlar sonra yüklenecek.':'')+((r.failures||[]).length?' Sorun: '+r.failures[0]:''); }
   else if('channel' in r){ show('YouTube bağlandı'+(r.channel?': '+r.channel:'')+'.'); }
@@ -1122,6 +1131,18 @@ function renderReview(o){
       <div class="row"><button class="rvyes">Onayla</button><button class="rvno">Ele</button></div></div>`).join(''); }
   rvItems.forEach(i=>{ const el=$(`.rv[data-rid="${i.rid}"]`); if(!el) return; const on=i.status==='onay'; el.classList.toggle('ok',on); el.querySelector('.rvyes').textContent=on?'Onaylandı ✓':'Onayla'; });
 }
+let ttItems=[];
+function renderTiktok(t){
+  if(!t) return; ttItems=t.items||[];
+  $('#ttsum').textContent=(ttItems.length?ttItems.length+' klip klasörde':'Klasör boş')+(t.waiting?', '+t.waiting+' onaylı klip kopyalanmayı bekliyor':'');
+  $('#ttlist').innerHTML=ttItems.length?`<ul>${ttItems.map((i,k)=>`<li><span>${String(i.n).padStart(3,'0')} · ${esc(i.when.slice(8,10)+'.'+i.when.slice(5,7)+' '+i.when.slice(11,16))} · ${esc(i.title)}</span><button class="ttcopy" data-i="${k}">Açıklamayı kopyala</button></li>`).join('')}</ul>`:'';
+}
+$('#ttadd').onclick=async()=>{ try{ await flushSettings(); const r=await api('/api/tiktok/export',{});
+  show(r.added?r.added+' klip TikTok klasörüne kopyalandı.':(r.missing.length?'Dosyası bulunamadı: '+r.missing.join(', '):'Kopyalanacak yeni onaylı klip yok.'), r.missing.length?'err':undefined); }catch(e){ show(e.message,'err'); } loadAuto(); };
+$('#ttopen').onclick=()=>api('/api/tiktok/open',{}).catch(e=>show(e.message,'err'));
+$('#ttlist').addEventListener('click',async e=>{ const b=e.target.closest('.ttcopy'); if(!b) return; const txt=ttItems[+b.dataset.i].caption;
+  try{ await navigator.clipboard.writeText(txt); }catch(_){ const t=document.createElement('textarea'); t.value=txt; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+  b.textContent='Kopyalandı ✓'; });
 async function rvSet(id,body){ try{ await api('/api/auto/review',Object.assign({id},body)); }catch(e){ show(e.message,'err'); } await loadAuto(); }
 $('#rvgrid').addEventListener('click',e=>{ const card=e.target.closest('.rv'); if(!card) return; const id=card.dataset.rid;
   if(e.target.classList.contains('rvyes')) rvSet(id,{status:card.classList.contains('ok')?'bekliyor':'onay'});
