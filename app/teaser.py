@@ -116,7 +116,10 @@ def plan(words, dur, settings, ratio=None):
             return None
         pick = best
     head = [round(pick["a"], 3), round(pick["b"], 3)]
-    if pick["i1"] == len(words) - 1 and pick["a"] >= 8.0:          # punchline at the very end -> loop into it
+    # Loop only when nothing but a breath is around the last line: cutting there must not throw footage away
+    # (a reaction after the line, or a silent moment before it, is often the point of a vlog).
+    if (pick["i1"] == len(words) - 1 and pick["a"] >= 8.0 and dur - pick["b"] <= 1.0
+            and pick["a"] - words[pick["i0"] - 1]["e"] <= 1.0):
         body = min(pick["a"], words[pick["i0"] - 1]["e"] + 0.15)
         return {"parts": [head, [0.0, round(body, 3)]], "loop": True}
     return {"parts": [head, [0.0, round(dur, 3)]], "loop": False}

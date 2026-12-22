@@ -60,6 +60,8 @@ got = teaser.plan(W, D, S)
 i = [w["w"] for w in W].index("Gerçekten")
 check("punchline at the very end -> loop: clip stops right before it", got and got["loop"] and got["parts"][0][0] > W[i - 1]["e"]
       and got["parts"][1][0] == 0.0 and W[i - 1]["e"] <= got["parts"][1][1] <= W[i]["s"], (got, W[i]))
+got = teaser.plan(W, D + 3.0, S)
+check("footage after the last line -> no loop, the whole clip is kept", got and not got["loop"] and got["parts"][1] == [0.0, D + 3.0], got)
 W, D = words("Bugün markete gittim ve bir sürü şey aldım kendime.", "Sonra eve döndüm ve oturdum.", "Akşam yemek yedim ve yattım.")
 check("nothing striking -> the clip stays as it is", teaser.plan(W, D, S) is None)
 check("... unless it is clearly louder", teaser.plan(W, D, S, lambda a, b: 2.0 if a > 4 else 1.0) is not None)

@@ -71,7 +71,7 @@ BAD = ("Gemini", "gemini", "kullanım sınırı", "no longer", "GeminiError")
 
 try:
     st = call("/api/state")
-    check("version 0.13.0", st["version"] == "0.13.0", st["version"])
+    check("version 0.13.1", st["version"] == "0.13.1", st["version"])
     S = st["settings"]
     check("defaults: 60fps crf16 orta no-blur", S["fps"] == 60 and S["crf"] == 16 and S["closeness"] == "orta" and S["allow_pad"] is False, (S["fps"], S["crf"]))
     check("default notes carry user's wishes", "cümlem bitmeden" in S["notes"] and "60 fps" in S["notes"])
