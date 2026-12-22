@@ -21,6 +21,16 @@ def _tail(path, n=600):
         return ""
 
 
+def clip_parts(clip):
+    """[(from, to)] in source seconds: normally the clip itself; with a mini trailer, the trailer first. Parts made for
+    other start/end times (the clip was edited since) are ignored."""
+    start, end = float(clip["start"]), float(clip["end"])
+    parts = clip.get("parts")
+    if parts and clip.get("parts_for") == [round(start, 2), round(end, 2)]:
+        return [(max(start, float(a)), min(end, float(b))) for a, b in parts if min(end, b) - max(start, a) > 0.2], bool(clip.get("loop"))
+    return [(start, end)], False
+
+
 def render_clip(proj, clip, settings, words, out_path, progress, cancel, preview=False):
     """progress(frac 0..1, message). preview=True: small, fast, low-quality file for quick viewing."""
     src = proj["path"]
@@ -28,30 +38,55 @@ def render_clip(proj, clip, settings, words, out_path, progress, cancel, preview
     if preview:
         fps = min(fps, 30)
     start = float(clip["start"])
-    dur = float(clip["end"]) - start
-    n = max(1, int(round(dur * fps)))
+    parts, loop = clip_parts(clip)
+    counts = [max(1, int(round((b - a) * fps))) for a, b in parts]
+    lens = [n / fps for n in counts] if len(parts) > 1 else [float(clip["end"]) - start]
+    dur, n = sum(lens), sum(counts)
+    plan_n = max(1, int(round((float(clip["end"]) - start) * fps)))
 
     plan = reframe.get_plan(proj, clip, settings, fps,
                             progress=lambda f, m: progress(f * 0.25, m), cancel=cancel)
-    caps = CaptionTrack(words, settings)
     hook = HookTitle(clip.get("hook_title", ""))
 
     fsz = plan.Wf * plan.Hf * 3
-    dec_cmd = [media.ff(), "-hide_banner", "-loglevel", "error", "-ss", f"{start:.3f}",
-               "-t", f"{dur + 0.5:.3f}", "-i", str(src), "-an",
-               "-vf", f"fps={fps},{plan.vf()}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+
+    def decoder(a, length):
+        return [media.ff(), "-hide_banner", "-loglevel", "error", "-ss", f"{a:.3f}",
+                "-t", f"{length + 0.5:.3f}", "-i", str(src), "-an",
+                "-vf", f"fps={fps},{plan.vf()}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+
+    def captions_of(a, b):
+        if len(parts) == 1:
+            return CaptionTrack(words, settings)
+        ra, rb = a - start, b - start
+        own = [dict(w, s=max(0.0, w["s"] - ra), e=min(rb - ra, w["e"] - ra)) for w in words if ra <= (w["s"] + w["e"]) / 2 < rb]
+        return CaptionTrack(own, settings)
+
     # even loudness (-14 LUFS, what phones play comfortably), then tiny fades so the cut does not click
-    fade = ("loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000," if settings.get("loudnorm", True) else "") \
-        + f"afade=t=in:d=0.04,afade=t=out:st={max(0.0, dur - 0.12):.3f}:d=0.12"
+    norm = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000," if settings.get("loudnorm", True) else ""
+    inputs, audio = [], []
+    if len(parts) == 1:
+        inputs = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src)]
+        audio = ["-map", "1:a:0?", "-af",
+                 norm + f"afade=t=in:d=0.04,afade=t=out:st={max(0.0, dur - 0.12):.3f}:d=0.12"]
+    elif proj.get("has_audio", True):
+        graph = []
+        for k, ((a, _), length) in enumerate(zip(parts, lens)):
+            inputs += ["-ss", f"{a:.3f}", "-t", f"{length:.3f}", "-i", str(src)]
+            graph.append(f"[{k + 1}:a:0]asetpts=PTS-STARTPTS,apad=whole_dur={length:.4f},atrim=duration={length:.4f},"
+                         f"afade=t=in:d=0.03,afade=t=out:st={max(0.0, length - 0.03):.3f}:d=0.03[p{k}]")
+        # a looping clip must not fade away at the end: it runs straight back into its own first sentence
+        tail = "anull" if loop else f"afade=t=out:st={max(0.0, dur - 0.12):.3f}:d=0.12"
+        graph.append("".join(f"[p{k}]" for k in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1,{norm}{tail}[a]")
+        audio = ["-filter_complex", ";".join(graph), "-map", "[a]"]
     enc_cmd = [media.ff(), "-y", "-hide_banner", "-loglevel", "error",
                "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{OW}x{OH}", "-r", str(fps), "-i", "-",
-               "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src),
-               "-map", "0:v:0", "-map", "1:a:0?",
+               *inputs, "-map", "0:v:0", *audio,
                *(["-vf", "scale=540:960:flags=fast_bilinear"] if preview else []),
                "-c:v", "libx264", "-preset", "ultrafast" if preview else str(settings.get("preset", "fast")),
                "-crf", "26" if preview else str(int(settings.get("crf", 16))),
                "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", str(fps),
-               "-c:a", "aac", "-b:a", "96k" if preview else "192k", "-af", fade,
+               "-c:a", "aac", "-b:a", "96k" if preview else "192k",
                "-t", f"{dur:.3f}", "-movflags", "+faststart", str(out_path)]
 
     os.makedirs(os.path.dirname(str(out_path)), exist_ok=True)
@@ -59,29 +94,48 @@ def render_clip(proj, clip, settings, words, out_path, progress, cancel, preview
     logf.close()
     dec = enc = None
     ok = False
+
+    def close(p):
+        if p is not None:
+            for stream in (p.stdin, p.stdout):
+                try:
+                    if stream:
+                        stream.close()
+                except OSError:
+                    pass
+            if p.poll() is None:
+                p.kill()
+            p.wait()
+
     try:
         with open(logf.name, "wb") as errf:
-            dec = media.popen(dec_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             enc = media.popen(enc_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errf)
             out = np.empty((OH, OW, 3), np.uint8)
-            last = None
-            for i in range(n):
-                if cancel():
-                    raise Cancelled()
-                buf = dec.stdout.read(fsz)
-                if len(buf) == fsz:
-                    last = np.frombuffer(buf, np.uint8).reshape(plan.Hf, plan.Wf, 3)
-                elif last is None:
-                    raise RuntimeError("Videodan kare okunamadı (seçilen aralık geçersiz olabilir).")
-                plan.compose(last, i, out)
-                caps.apply(out, i / float(fps))
-                hook.apply(out, i / float(fps))
-                try:
-                    enc.stdin.write(out.tobytes())
-                except (BrokenPipeError, OSError):
-                    break
-                if i % 15 == 0:
-                    progress(0.25 + 0.75 * i / n, "Klip oluşturuluyor...")
+            last, done = None, 0
+            for part, ((a, b), count, length) in enumerate(zip(parts, counts, lens)):
+                caps = captions_of(a, b)
+                offset = int(round((a - start) * fps))
+                close(dec)
+                dec = media.popen(decoder(a, length), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                for i in range(count):
+                    if cancel():
+                        raise Cancelled()
+                    buf = dec.stdout.read(fsz)
+                    if len(buf) == fsz:
+                        last = np.frombuffer(buf, np.uint8).reshape(plan.Hf, plan.Wf, 3)
+                    elif last is None:
+                        raise RuntimeError("Videodan kare okunamadı (seçilen aralık geçersiz olabilir).")
+                    plan.compose(last, min(offset + i, plan_n - 1), out)
+                    caps.apply(out, i / float(fps))
+                    if part == 0:
+                        hook.apply(out, i / float(fps))
+                    try:
+                        enc.stdin.write(out.tobytes())
+                    except (BrokenPipeError, OSError):
+                        break
+                    if done % 15 == 0:
+                        progress(0.25 + 0.75 * done / n, "Klip oluşturuluyor...")
+                    done += 1
             try:
                 enc.stdin.close()
             except OSError:
@@ -93,21 +147,8 @@ def render_clip(proj, clip, settings, words, out_path, progress, cancel, preview
         progress(1.0, "Tamamlandı")
         return out_path
     finally:
-        for p in (dec, enc):
-            if p is not None:
-                try:
-                    if p.stdin:
-                        p.stdin.close()
-                except OSError:
-                    pass
-                try:
-                    if p.stdout:
-                        p.stdout.close()
-                except OSError:
-                    pass
-                if p.poll() is None:
-                    p.kill()
-                p.wait()
+        close(dec)
+        close(enc)
         try:
             os.remove(logf.name)
         except OSError:

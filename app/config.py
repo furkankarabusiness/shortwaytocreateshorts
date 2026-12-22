@@ -88,6 +88,11 @@ def _upgrade_settings():
                 data["tag_seeds"] = ""
             write_json(SETTINGS_FILE, data)
         data = read_json(SETTINGS_FILE, None)
+        if isinstance(data, dict) and not data.get("_ht"):                # v0.13: the on-screen title looked bad, off for all
+            data["_ht"] = True
+            data["auto_hook_title"] = "hic"
+            write_json(SETTINGS_FILE, data)
+        data = read_json(SETTINGS_FILE, None)
         if isinstance(data, dict) and not data.get("_ax"):                # v0.11: add the excluded videos to a saved list
             data["_ax"] = True
             if "auto_exclude" in data:
@@ -142,7 +147,9 @@ DEFAULTS = {
     "auto_slots": "07:00, 17:00",  # publishing times (this computer's clock)
     "auto_desc": "",               # description of every short; empty: copied from the channel's earlier uploads
     "auto_hashtags": "#vlog #günlükvlog #türkçevlog",   # last line of the description
-    "auto_hook_title": "yarisi",   # big title on the first seconds: "yarisi" (every other short), "hep", "hic"
+    "auto_hook_title": "hic",      # big title on the first seconds: "hic" (user disliked it), "yarisi", "hep"
+    "auto_teaser": True,           # mini trailer: the most striking sentence first (loops when it is the last one)
+    "auto_review": True,           # keep new shorts on this computer until the user approves them in the app
     "loudnorm": True,              # bring every short to the same loudness
     "auto_batch": 14,              # automatic mode: shorts made every Sunday
     "auto_time": "09:00",          # automatic mode: what time the computer starts working

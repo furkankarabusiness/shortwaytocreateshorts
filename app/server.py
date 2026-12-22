@@ -27,7 +27,7 @@ INT_KEYS = {"clip_count": (1, 20), "min_len": (5, 170), "max_len": (10, 180), "f
             "crf": (10, 28), "caption_words": (1, 6), "caption_size": (40, 160), "caption_y": (30, 90),
             "auto_batch": (1, 21), "auto_min_sec": (60, 7200), "auto_min_len": (10, 60),
             "auto_max_len": (15, 90), "auto_gap_days": (0, 120)}
-BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto", "title_upper", "auto_fast", "auto_publish"}
+BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto", "title_upper", "auto_fast", "auto_publish", "auto_teaser", "auto_review"}
 CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo"}, "language": {"tr", "en", "auto"},
            "layout": {"crop", "blur"}, "yt_cookies": {"auto", "off", "firefox", "edge", "chrome", "brave"}, "closeness": {"uzak", "orta", "yakin"}, "caption_style": {"vurgulu", "sade", "kutulu", "kalin", "kalin_sari", "minimal", "altin", "kapali"}}
 
@@ -710,6 +710,9 @@ class Handler(BaseHTTPRequestHandler):
                     proj = STATE["project"]
                     jpg = style_preview(proj, st, config.load_settings())
                 return self._send(200, jpg, "image/jpeg", {"Cache-Control": "max-age=300"})
+            if p == "/api/auto/video":
+                item = auto.review_item((parse_qs(u.query).get("id") or [""])[0])
+                return self._file(item["file"]) if item else self._err("Yok.", 404)
             if p.startswith("/media/preview/"):
                 proj = _need_project()
                 name = os.path.basename(unquote(p[len("/media/preview/"):]))
@@ -747,6 +750,19 @@ class Handler(BaseHTTPRequestHandler):
                 settings = config.load_settings()
                 job = jobs.start("auto", lambda j: do_auto(j, settings, count, dry))
                 return self._json({"job": job.id})
+            if p == "/api/auto/review":
+                auto.set_review(str(data.get("id") or ""), data.get("status"), data.get("title"))
+                return self._json({"ok": True})
+            if p == "/api/auto/publish":
+                def work(j):
+                    j.result = auto.publish_approved(j)
+                return self._json({"job": jobs.start("auto", work).id})
+            if p == "/api/auto/redo":
+                ids = [str(x) for x in data.get("ids") or []][:21]
+
+                def work(j):
+                    j.result = auto.redo(ids, j)
+                return self._json({"job": jobs.start("auto", work).id})
             if p == "/api/auto/schedule":
                 t = str(data.get("time") or "09:00")
                 if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t):

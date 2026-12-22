@@ -64,3 +64,10 @@ Gerçek Windows'ta, gerçek YouTube'da ve kullanıcının gerçek vlogunda **do�
 - Açıklama makine yazısı değil: kanalın sık kullandığı metin + `auto_hashtags`. API yüklemesi Studio varsayılanlarını ALMAZ; kanalın ortak etiketleri `channel_profile` ile eklenir.
 - **Planlama KAPALI (`auto_publish=False`).** Kullanıcı 22.12.2026'da "planlama yapma, sabah ben bakacağım" dedi; açmadan önce ona sor. Saat tercihi 07:00 ve 17:00. Haftada 1 uzun vlog + Shorts.
 - Kanal başına günlük yükleme sınırı var (sayısı açıklanmıyor); aynı gece toplu yeniden üretimden kaçın.
+
+## v0.13.0
+- `app/teaser.py`: mini fragman (en vurucu cümle başa) ve döngü; yalnızca uygun klipte. `clip["parts"]` + `parts_for`, `render.clip_parts`.
+- **Ekran başlığı hiçbir klipte olmasın** (kullanıcı 22.12.2026; `auto_hook_title="hic"`).
+- **Onay ekranı** (`auto_review=True`): klipler YouTube'a gitmez, `state.review`'da bekler; yükleme+planlama yalnızca "Onaylananları planla" düğmesiyle. Onay/eleme `decisions.json`'da (çalışan iş ezmesin). `auto.redo` yüklenmiş klibi yeniden üretip onaya koyar, YouTube'a dokunmaz.
+- Kullanıcının istemedikleri: sabit yorum metni, haftalık mini rapor, uzun vlog açıklama/etiket taslağı.
+- Sayfada id çakışmasına dikkat (`rvcount`, `rvall`, `s5sub` yüzünden iki hata): yeni id eklemeden önce `uniq -d` ile bak.

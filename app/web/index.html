@@ -86,6 +86,12 @@ main{max-width:1060px;margin:0 auto;padding:6px 20px 80px}
 
 /* ---------- sub groups */
 details.sub{border-top:1px solid var(--hair);margin-top:16px;padding-top:4px}
+#rvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:12px}
+.rv{background:var(--fill);border:2px solid transparent;border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.rv.ok{border-color:var(--accent)}
+.rv video{width:100%;aspect-ratio:9/16;border-radius:10px;background:#000}
+.rv textarea{width:100%;resize:vertical;font-weight:600;font-size:13px}
+.rv .note{margin:0;overflow-wrap:anywhere}
 details.sub.tight{border-top:0;margin-top:6px;padding-top:0}
 details.sub>summary{list-style:none;cursor:pointer;font-weight:600;padding:9px 0;display:flex;align-items:center;gap:9px;user-select:none}
 details.sub>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .2s;margin:0 3px 0 1px;flex:none}
@@ -390,10 +396,17 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
   </details>
   <details class="sec" id="s5">
     <summary><span class="ico" style="background:linear-gradient(160deg,#ff5a66,#d3121f)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7 9.500l5-5 5 5M5 19h14"/></svg></span>
-      <span class="stx"><span class="st-t">Otomatik yükleme</span><span class="st-s" id="s5sub">Kanalından klip çıkarıp özel olarak yükler</span></span>
+      <span class="stx"><span class="st-t">Otomatik yükleme</span><span class="st-s" id="autosub">Kanalından klip çıkarıp özel olarak yükler</span></span>
       <span class="chev"><svg width="8" height="14" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary>
     <div class="body">
-      <div class="note" style="margin-top:0">Kanalındaki farklı videolardan klip çıkarır, başlık ve etiket koyar, YouTube'a <b>özel taslak</b> olarak yükler. Planlama kapalıyken hiçbir şey herkese açık olmaz. 1 ve 2 bir kez yapılır.</div>
+      <div class="note" style="margin-top:0">Kanalındaki farklı videolardan klip çıkarır, başlık ve etiket koyar. Klipler önce <b>Onay ekranı</b>na düşer; sen onaylayıp planla demeden hiçbiri YouTube'a gitmez. 1 ve 2 bir kez yapılır.</div>
+
+      <div id="review" style="display:none">
+        <h4>Onay ekranı <span class="stt" id="rvsum"></span></h4>
+        <div class="note" style="margin-top:0">İzle, başlığı istersen düzelt, sonra Onayla ya da Ele. Elenen klip yalnızca listeden çıkar, dosyası silinmez.</div>
+        <div id="rvgrid"></div>
+        <div class="row" style="margin-top:12px"><button class="jb" id="rvyesall">Hepsini onayla</button><button class="primary jb" id="rvpub" disabled>Onaylananları planla</button><span class="note" style="margin:0" id="rvslots"></span></div>
+      </div>
 
       <div class="step" id="st1"><h4><span class="mark">1</span> Google bağlantı dosyası <span class="stt" id="st1t"></span></h4>
         <details id="st1help"><summary>Bu dosyayı nasıl alırım? (bir kez, yaklaşık 15 dakika, ücretsiz)</summary>
@@ -413,8 +426,8 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
       </div>
 
       <div class="step" id="st3"><h4><span class="mark">3</span> Şimdi yap</h4>
-        <div class="row"><button class="jb" id="autodry">Önce listeyi göster</button><button class="primary jb" id="auto1">1 deneme klibi yükle</button><button class="jb" id="auto14">Bir haftalık set yükle</button></div>
-        <div class="note">Hepsi <b>özel taslak</b> olarak yüklenir; sen Studio'da bakıp karar verirsin (planlamayı istersen Ayrıntılar'dan açarsın). Set uzun sürebilir; bu sekmeyi kapatabilirsin, aracı ve bilgisayarı kapatma.</div>
+        <div class="row"><button class="jb" id="autodry">Önce listeyi göster</button><button class="primary jb" id="auto1">1 deneme klibi hazırla</button><button class="jb" id="auto14">Bir haftalık set hazırla</button></div>
+        <div class="note">Hazırlanan klipler yukarıdaki Onay ekranı'na düşer. Set uzun sürebilir; bu sekmeyi kapatabilirsin, aracı ve bilgisayarı kapatma.</div>
         <div id="autores" class="note"></div>
       </div>
 
@@ -437,6 +450,8 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
           </div>
           <label style="margin-top:8px"><input type="checkbox" data-k="title_upper"> Başlıklar BÜYÜK HARF olsun</label>
           <label style="margin-top:8px"><input type="checkbox" data-k="auto_fast"> Hızlı yol: anı YouTube altyazısından seç, yalnızca o bölümü indir (altyazı yoksa eski yol çalışır)</label>
+          <label style="margin-top:8px"><input type="checkbox" data-k="auto_review"> Önce onay ekranı (kapatırsan klipler doğrudan YouTube'a gizli yüklenir)</label>
+          <label style="margin-top:8px"><input type="checkbox" data-k="auto_teaser"> Mini fragman: en vurucu cümle başa (cümle en sondaysa video döngü olur)</label>
           <label style="margin-top:8px"><input type="checkbox" data-k="auto_publish"> Haftalık seti planla (açıksa videolar saati gelince herkese açık olur)</label>
           <label style="margin-top:8px">Paylaşım saatleri</label><input type="text" data-k="auto_slots" style="width:100%">
           <label style="margin-top:8px">İlk saniyelerde ekrana başlık yazısı</label><select data-k="auto_hook_title"><option value="yarisi">Kliplerin yarısında (karşılaştırmak için)</option><option value="hep">Hepsinde</option><option value="hic">Hiçbirinde</option></select>
@@ -631,7 +646,7 @@ document.addEventListener('input',e=>{
       if(pr){ for(const kk in pr){ const el=document.querySelector('[data-k="'+kk+'"]'); if(el) el.value=pr[kk]; }
         $('#sv').textContent=document.querySelector('[data-k="caption_size"]').value; $('#yv').textContent=document.querySelector('[data-k="caption_y"]').value+'%'; }
       S.settings.caption_style=e.target.value; markGallery(); }
-    if(!['notes','out_dir','hints','fixes','tag_seeds','tag_general','tag_reserved','tag_auto','auto_clear_old','auto_channel','auto_exclude','auto_batch','auto_min_len','auto_max_len','auto_gap_days','title_upper','auto_fast','auto_publish','auto_slots','auto_desc','auto_hashtags','auto_hook_title'].includes(k)&&e.target.id!=='gkey') clearPv();
+    if(!['notes','out_dir','hints','fixes','tag_seeds','tag_general','tag_reserved','tag_auto','auto_clear_old','auto_channel','auto_exclude','auto_batch','auto_min_len','auto_max_len','auto_gap_days','title_upper','auto_fast','auto_publish','auto_slots','auto_desc','auto_hashtags','auto_hook_title','auto_teaser','auto_review'].includes(k)&&e.target.id!=='gkey') clearPv();
     if(PLAN_KEYS.includes(k)) liveReplanSoon();
     S.edits=(S.edits||0)+1; queueSave();
   }
@@ -1068,16 +1083,19 @@ async function loadAuto(){
   $('#st1t').textContent=o.client?'Tamam':'Henüz yok';
   $('#st2t').textContent=o.signed_in?((o.wrong?'YANLIŞ KANAL: ':'Bağlı: ')+(o.channel||'')+' '+(o.handle||'')+(o.wrong?'. Ayrıntılar\'daki kanalın sahibi olan e-postayla tekrar bağlan.':'')):'Bağlı değil';
   $('#st4t').textContent=o.on?('Açık. Sıradaki: '+trDate(o.next_run)+' '+o.time):'Kapalı';
-  $('#s5sub').textContent=o.on?('Her pazar '+o.time+', sıradaki '+trDate(o.next_run)):'Kanalından klip çıkarıp özel olarak yükler';
+  $('#autosub').textContent=o.on?('Her pazar '+o.time+', sıradaki '+trDate(o.next_run)):'Kanalından klip çıkarıp özel olarak yükler';
   if(document.activeElement!==$('#autotime')) $('#autotime').value=o.time||'09:00';
   $('#schedon').textContent=o.on?'Saati güncelle':'Aç'; $('#schedoff').style.display=o.on?'':'none';
-  const li=o.uploads.map(u=>`<li>${esc(u.date)} · <a href="https://studio.youtube.com/video/${esc(u.yt_id)}/edit" target="_blank" rel="noopener">${esc(u.title)}</a><br><span class="note">${u.publish_at?'Planlandı: '+esc(u.publish_at)+' · ':'Taslak · '}Kaynak: ${esc(u.source_title)}${u.hook_title?' · ekranda başlık var':''}${u.took?' · '+esc(u.took):''}</span></li>`).join('');
+  renderReview(o);
+  const li=o.uploads.map(u=>`<li>${esc(u.date)} · <a href="https://studio.youtube.com/video/${esc(u.yt_id)}/edit" target="_blank" rel="noopener">${esc(u.title)}</a><br><span class="note">${u.publish_at?'Planlandı: '+esc(u.publish_at)+' · ':'Taslak · '}Kaynak: ${esc(u.source_title)}${u.hook_title?' · ekranda başlık var':''}${u.edit?' · '+(u.edit==='döngü'?'döngü':'mini fragman'):''}${u.took?' · '+esc(u.took):''}</span></li>`).join('');
   const top=(o.top||[]).length?`<div class="note">En çok izlenen Shorts'ların: ${o.top.map(x=>esc(x.title)+' ('+x.views+')').join(' · ')}</div>`:'';
   $('#autolist').innerHTML=(o.pending?`<div class="note">${o.pending} klip hazır, yüklenmeyi bekliyor (sonraki çalışmada yüklenir).</div>`:'')+top+(li?`<ul>${li}</ul>`:'');
   if(o.job&&autoWatched!==o.job&&curJob!==o.job) watchAuto(o.job);
 }
 function watchAuto(id){ autoWatched=id; watch(id,j=>{ const r=j.result||{};
   if(r.would){ $('#autores').innerHTML=`<b>Kanalda ${r.videos} uzun video bulundu, ${r.excluded} tanesi hariç.</b><br>Seçilecek örnek: ${r.would.map(esc).join(' · ')}`+(r.left_out.length?`<br><b>Hariç:</b> ${r.left_out.map(esc).join(' · ')}`:''); }
+  else if(r.times){ $('#autores').textContent=r.uploaded+' klip yüklendi ve planlandı: '+r.times.join(', ')+(r.limit?'. YouTube günlük sınırı doldu; kalanlar listede duruyor.':'')+((r.failures||[]).length?' Sorun: '+r.failures[0]:''); }
+  else if('review' in r){ $('#autores').textContent=r.review+' klip onay ekranında.'+((r.failures||[]).length?' Sorun: '+r.failures[0]:''); }
   else if('uploaded' in r){ $('#autores').textContent=r.uploaded+' klip YouTube\'a yüklendi'+(r.scheduled?', '+r.scheduled+' tanesi planlandı.':' (özel taslak).')+(r.limit?' YouTube günlük sınırı doldu; kalanlar sonra yüklenecek.':'')+((r.failures||[]).length?' Sorun: '+r.failures[0]:''); }
   else if('channel' in r){ show('YouTube bağlandı'+(r.channel?': '+r.channel:'')+'.'); }
   loadAuto(); }); }
@@ -1085,8 +1103,34 @@ const autoPost=async(url,body)=>{ try{ await flushSettings(); const r=await api(
 $('#ytlogin').onclick=()=>autoPost('/api/auto/login',{});
 $('#autodry').onclick=()=>autoPost('/api/auto/run',{dry:true,count:+(S.settings.auto_batch||14)});
 $('#auto1').onclick=()=>autoPost('/api/auto/run',{count:1});
-$('#auto14').onclick=()=>{ const n=+(S.settings.auto_batch||14); if(confirm(n+' klip hazırlanıp YouTube\'a yüklenecek'+(S.settings.auto_publish!==false?' ve boş paylaşım saatlerine planlanacak (saati gelince herkese açık olur)':' (özel taslak)')+'. Başlasın mı?')) autoPost('/api/auto/run',{count:n}); };
-$('#schedon').onclick=()=>autoPost('/api/auto/schedule',{on:true,time:$('#autotime').value}).then(r=>r&&show('Otomatik yükleme açıldı. İlk çalışma: '+trDate(r.next_run)+' '+r.time+'.'));
+$('#auto14').onclick=()=>{ const n=+(S.settings.auto_batch||14); if(confirm(n+' klip hazırlanacak'+(S.settings.auto_review!==false?' (onay ekranına düşecek)':' ve YouTube\'a yüklenecek')+'. Başlasın mı?')) autoPost('/api/auto/run',{count:n}); };
+let rvKey='', rvItems=[];
+function renderReview(o){
+  rvItems=o.review||[];
+  $('#review').style.display=rvItems.length?'':'none';
+  const ok=rvItems.filter(i=>i.status==='onay').length;
+  $('#rvsum').textContent=rvItems.length+' klip, '+ok+' onaylı';
+  $('#rvpub').textContent='Onaylananları planla'+(ok?' ('+ok+')':''); $('#rvpub').disabled=!ok||!!o.job;
+  $('#rvslots').textContent='Boş saatlere: '+(o.slots||'');
+  if(rvItems.length) $('#autosub').textContent=rvItems.length+' klip onay bekliyor';
+  const key=rvItems.map(i=>i.rid).join();
+  if(key!==rvKey){ rvKey=key; if(rvItems.length) $('#s5').open=true;
+    $('#rvgrid').innerHTML=rvItems.map(i=>`<div class="rv" data-rid="${esc(i.rid)}">
+      <video src="/api/auto/video?id=${esc(i.rid)}" controls preload="metadata" playsinline></video>
+      <textarea class="rvtitle" rows="2" maxlength="100" aria-label="Başlık">${esc(i.title)}</textarea>
+      <div class="note">${i.edit?(i.edit==='döngü'?'Döngü · ':'Mini fragman · '):''}${i.replaces?'Eskisinin yenisi · ':''}${esc(i.source_title)}</div>
+      <div class="row"><button class="rvyes">Onayla</button><button class="rvno">Ele</button></div></div>`).join(''); }
+  rvItems.forEach(i=>{ const el=$(`.rv[data-rid="${i.rid}"]`); if(!el) return; const on=i.status==='onay'; el.classList.toggle('ok',on); el.querySelector('.rvyes').textContent=on?'Onaylandı ✓':'Onayla'; });
+}
+async function rvSet(id,body){ try{ await api('/api/auto/review',Object.assign({id},body)); }catch(e){ show(e.message,'err'); } await loadAuto(); }
+$('#rvgrid').addEventListener('click',e=>{ const card=e.target.closest('.rv'); if(!card) return; const id=card.dataset.rid;
+  if(e.target.classList.contains('rvyes')) rvSet(id,{status:card.classList.contains('ok')?'bekliyor':'onay'});
+  if(e.target.classList.contains('rvno')&&confirm('Bu klip listeden çıkarılsın mı? (Dosyası silinmez.)')) rvSet(id,{status:'elendi'}); });
+$('#rvgrid').addEventListener('change',e=>{ if(e.target.classList.contains('rvtitle')) rvSet(e.target.closest('.rv').dataset.rid,{title:e.target.value}); });
+$('#rvgrid').addEventListener('play',e=>{ $$('#rvgrid video').forEach(v=>{ if(v!==e.target) v.pause(); }); },true);
+$('#rvyesall').onclick=async()=>{ for(const i of rvItems) if(i.status!=='onay') await api('/api/auto/review',{id:i.rid,status:'onay'}).catch(e=>show(e.message,'err')); loadAuto(); };
+$('#rvpub').onclick=()=>{ const n=rvItems.filter(i=>i.status==='onay').length; if(confirm(n+' klip YouTube\'a yüklenecek ve boş paylaşım saatlerine planlanacak. Saati gelince herkese açık olurlar. Devam edilsin mi?')) autoPost('/api/auto/publish',{}); };
+$('#schedon').onclick=()=>autoPost('/api/auto/schedule',{on:true,time:$('#autotime').value}).then(r=>r&&show('Otomatik hazırlık açıldı. İlk çalışma: '+trDate(r.next_run)+' '+r.time+'.'));
 $('#schedoff').onclick=()=>autoPost('/api/auto/schedule',{on:false,time:$('#autotime').value});
 $('#clientfile').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ await api('/api/auto/client',{text:await f.text()}); show('Dosya alındı. Şimdi 2. adım: YouTube\'a bağlan.'); }catch(err){ show(err.message,'err'); } e.target.value=''; loadAuto(); };
 $('#s5').addEventListener('toggle',()=>{ if($('#s5').open) loadAuto(); });

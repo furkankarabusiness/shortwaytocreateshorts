@@ -221,3 +221,13 @@ v0.12.2
 
 v0.12.3
 - Yukleme listesinde "ekranda baslik var" notu artik gorunuyor.
+
+
+0.13.0 - Onay ekranı, mini fragman, döngü
+- Ekrandaki başlık yazısı artık hiçbir klipte yok (Ayrıntılar'dan açılabilir).
+- Mini fragman: klibin en vurucu cümlesi en başta gösterilir. Cümle en sondaysa
+  klip o cümlenin hemen öncesinde biter, böylece döngü olur. Her klipte yapılmaz.
+- Onay ekranı: hazırlanan klipler YouTube'a gitmeden önce Otomatik bölümünde bekler.
+  İzle, başlığı düzelt, Onayla ya da Ele. "Onaylananları planla" demeden
+  hiçbir şey yüklenmez.
+- Elenen klip yalnızca listeden çıkar, dosyası silinmez.

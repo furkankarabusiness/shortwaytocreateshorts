@@ -15,12 +15,14 @@ import random
 import re
 import subprocess
 import sys
+import threading
 import time
 import traceback
+import uuid
 import wave
 from collections import Counter
 
-from . import clips as clips_mod, config, fast, gemini, media, project, tags as tags_mod, transcribe, winsys, youtube_api
+from . import clips as clips_mod, config, fast, gemini, media, project, tags as tags_mod, teaser, transcribe, winsys, youtube_api
 from .common import Cancelled, read_json, tr_upper, write_json
 
 
@@ -59,7 +61,34 @@ def load_state():
     st.setdefault("used", {})        # source video id -> [[start, end], ...] ranges already turned into shorts
     st.setdefault("uploads", [])     # [{date, yt_id, title, source_id, source_title, file, kind, period}]
     st.setdefault("pending", [])     # rendered but not uploaded yet (YouTube limit, sign-in, internet)
+    st.setdefault("review", [])      # rendered, waiting for the user's yes or no (not on YouTube yet)
+    st.setdefault("rejected", [])    # [{title, file, kind, period}] said no to (files stay on the computer)
+    st.setdefault("ctx", {})         # the channel's usual description and tags, for when YouTube cannot be asked
     st.setdefault("start", "")       # first Sunday of the schedule
+    return _apply_decisions(st)
+
+
+# The yes/no and title edits from the approval screen live in their own file: a job that is running for an hour
+# saves its own copy of the state many times and must never wipe what the user clicked in the meantime.
+_DECIDE = threading.Lock()
+
+
+def _decisions():
+    d = read_json(_dir() / "decisions.json", None)
+    return d if isinstance(d, dict) else {}
+
+
+def _apply_decisions(st):
+    d = _decisions()
+    for item in list(st["review"]):
+        x = d.get(item.get("rid")) or {}
+        if x.get("title"):
+            item["title"] = x["title"]
+        if x.get("status") == "elendi":
+            st["review"].remove(item)
+            st["rejected"] = (st["rejected"] + [{k: item.get(k, "") for k in ("title", "file", "kind", "period")}])[-200:]
+        elif x.get("status"):
+            item["status"] = x["status"]
     return st
 
 
@@ -79,7 +108,8 @@ def next_sunday(d):
 def made_in_period(st, today):
     """Shorts of this week's SCHEDULED set (uploaded or rendered and waiting); manual runs do not count."""
     key = period_start(today).isoformat()
-    return sum(1 for u in st["uploads"] + st["pending"] if u.get("kind") == "haftalik" and u.get("period") == key)
+    every = st["uploads"] + st["pending"] + st.get("review", []) + st.get("rejected", [])
+    return sum(1 for u in every if u.get("kind") == "haftalik" and u.get("period") == key)
 
 
 def quota(st, settings, today):
@@ -528,6 +558,7 @@ def make_one(source, settings, st, rng, job=None, ctx=None):
             c["hook_title"] = pick_title(c, _clip_sentences(proj, c, s))
         except Exception:
             c["hook_title"] = c.get("title") or ""
+    edit = _trailer(proj, c, s, job)
     t3 = time.time()
     server.do_render(job, proj, s, ids)
     server.make_tags(proj, ids, s)
@@ -546,9 +577,34 @@ def make_one(source, settings, st, rng, job=None, ctx=None):
     if way:
         took = f"{way} · {took}"
     log(f"  süre: {took}")
-    return {"took": took, "hook_title": hooked, "file": str(out), "title": title, "desc": desc, "tags": tags,
+    return {"took": took, "hook_title": hooked, "edit": edit, "file": str(out), "title": title, "desc": desc, "tags": tags,
             "range": [round(c["start"] + offset, 2), round(c["end"] + offset, 2)],
             "source_id": source["id"], "source_title": source["title"]}
+
+
+def _trailer(proj, c, s, job=None):
+    """Mini trailer / loop for this clip if it has a line worth it -> "fragman", "döngü" or ""."""
+    for k in ("parts", "parts_for", "loop"):
+        c.pop(k, None)
+    made = ""
+    if s.get("auto_teaser", True):
+        try:
+            if job:
+                job.update("mini fragman için cümle seçiliyor", 0.6)
+            a, b = float(c["start"]), float(c["end"])
+            wav = project.proj_dir(proj) / "audio.wav"
+            if not wav.exists():
+                media.extract_audio(proj["path"], wav)
+            words = project.clip_words(proj, c, project.effective(s, c))
+            got = teaser.plan(words, b - a, s, teaser.loudness(wav, a, b))
+            if got:
+                c["parts"] = [[round(a + x, 3), round(a + y, 3)] for x, y in got["parts"]]
+                c["parts_for"], c["loop"] = [round(a, 2), round(b, 2)], got["loop"]
+                made = "döngü" if got["loop"] else "fragman"
+        except Exception as e:
+            log(f"  mini fragman yapılamadı ({e.__class__.__name__}: {str(e)[:120]})")
+    project.save(proj)
+    return made
 
 
 def _dur(sec):
@@ -620,7 +676,7 @@ def send(item, st, today, plan=None):
                           "source_title": item["source_title"], "file": item["file"], "kind": item.get("kind", "elle"),
                           "period": item.get("period", ""), "took": item.get("took", ""), "publish_utc": utc,
                           "publish_at": when.strftime("%d.%m %H:%M") if when else "",
-                          "hook_title": bool(item.get("hook_title"))})
+                          "hook_title": bool(item.get("hook_title")), "edit": item.get("edit", "")})
     log(f"  yüklendi ({'planlandı ' + when.strftime('%d.%m %H:%M') if when else 'özel taslak'}): {item['title']} "
         f"-> https://studio.youtube.com/video/{yt_id}/edit")
     return yt_id
@@ -697,28 +753,30 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
     if not dry and need <= 0 and not waiting:
         log("Yapılacak iş yok.")
         return {"uploaded": 0, "need": 0}
-    if not dry:
+    review = bool(settings.get("auto_review", True))
+    if not dry and (waiting or not review):              # with approval first, sign-in is only needed when publishing
         youtube_api.access_token()                       # signed in? find out before hours of work
         youtube_api.check_channel(settings.get("auto_channel", ""))
     with _Lock() as lock:
         st = load_state()
         done, failures, stopped = [], [], None
         winsys.keep_awake(True)
-        planned = bool(settings.get("auto_publish", False)) and (count is None or need > 1)    # a trial clip stays a draft
+        planned = not review and bool(settings.get("auto_publish", False)) and (count is None or need > 1)    # a trial clip stays a draft
         ctx, plan = {}, None
         try:
             if not dry:                                      # what the channel already does, and which times are taken
                 try:
                     items = youtube_api.recent_uploads()
                     ctx = channel_profile(items)
-                    st["top"] = ctx["top"]
+                    st["top"], st["ctx"] = ctx["top"], ctx
                     now = dt.datetime.now().astimezone()
                     slots = parse_slots(settings.get("auto_slots", ""))
                     if slots:
                         plan = {"now": now, "slots": slots, "taken": planned_times(items, st, now)}
-                except youtube_api.AuthError:
-                    raise
                 except Exception as e:                       # without the list nothing is planned, to never double-book
+                    if isinstance(e, youtube_api.AuthError) and not review:
+                        raise
+                    ctx = st.get("ctx") or {}
                     log(f"Kanal bilgisi okunamadı ({e.__class__.__name__}: {str(e)[:120]}); klipler taslak olarak yüklenecek.")
             # 1) shorts that are already rendered and only need uploading
             for item in list(st["pending"]):
@@ -794,6 +852,12 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
                 st["done"][v["id"]] = {"title": v["title"], "date": today.isoformat()}
                 st["used"].setdefault(v["id"], []).append(item["range"])
                 made += 1
+                if review:
+                    item.update(rid=uuid.uuid4().hex[:10], status="bekliyor", made=today.isoformat())
+                    st["review"].append(item)
+                    done.append(item)
+                    save_state(st)
+                    continue
                 sub.update("YouTube'a yükleniyor", 0.97)
                 try:
                     send(item, st, today, plan)
@@ -826,6 +890,12 @@ def _finish(st, done, failures, stopped, need, kind):
     n = len(done)
     ours = {(i["source_id"], i["title"]) for i in done}
     timed = sum(1 for u in st["uploads"][-n:] if u.get("publish_at") and (u["source_id"], u["title"]) in ours) if n else 0
+    waiting_ok = sum(1 for i in done if i.get("rid"))
+    if waiting_ok:
+        toast("Klip Atölyesi", f"{waiting_ok} klip hazır. Araçta 'Onay ekranı'ndan izleyip seç.")
+        log(f"Bitti: {waiting_ok} klip onay bekliyor.")
+        return {"uploaded": n - waiting_ok, "review": waiting_ok, "scheduled": timed, "need": need, "failures": failures,
+                "limit": stopped, "waiting": len(st["pending"])}
     if stopped:
         toast("Klip Atölyesi", f"{n} klip yüklendi; YouTube günlük sınırı doldu, kalanlar sonraki çalışmada yüklenecek.")
     elif n:
@@ -850,11 +920,145 @@ def overview(settings, today=None):
             next_run = today.isoformat()
     yt = youtube_api.status()
     yt["wrong"] = yt["signed_in"] and youtube_api.wrong_channel(settings.get("auto_channel", ""), yt)
-    return dict(yt, on=bool(task.get("on")), time=task.get("time") or settings.get("auto_time"),
+    review = [dict({k: i.get(k, "") for k in ("rid", "title", "status", "source_title", "edit", "made")},
+                   replaces=bool(i.get("replaces"))) for i in st["review"]]
+    return dict(yt, review=review, slots=settings.get("auto_slots", ""), on=bool(task.get("on")), time=task.get("time") or settings.get("auto_time"),
                 next_run=next_run, pending=len(st["pending"]),
                 top=st.get("top") or [],
-                uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title", "took", "publish_at", "hook_title")}
+                uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title", "took", "publish_at", "hook_title", "edit")}
                          for u in list(reversed(st["uploads"]))[:30]])
+
+
+# ------------------------------------------------------------------ approval screen
+def review_item(rid, st=None):
+    return next((i for i in (st or load_state())["review"] if i.get("rid") == rid), None)
+
+
+def set_review(rid, status=None, title=None):
+    """status: "onay" (publish it), "bekliyor" (undecided) or "elendi" (no: off the list; the file is NOT deleted)."""
+    with _DECIDE:
+        if not review_item(rid):
+            raise RuntimeError("Bu klip listede yok (sayfayı yenile).")
+        d = _decisions()
+        x = d.setdefault(rid, {})
+        if title is not None and title.strip():
+            x["title"] = title.strip().replace("<", "").replace(">", "")[:100]
+        if status in ("onay", "bekliyor", "elendi"):
+            x["status"] = status
+        write_json(_dir() / "decisions.json", dict(list(d.items())[-600:]))
+
+
+def publish_approved(job=None, settings=None, today=None):
+    """Upload every approved short and put it on the next free publishing time. Only ever started by the user's button."""
+    settings = settings or config.load_settings()
+    today = today or dt.date.today()
+    youtube_api.access_token()
+    youtube_api.check_channel(settings.get("auto_channel", ""))
+    with _Lock() as lock:
+        st = load_state()
+        todo = [i for i in st["review"] if i.get("status") == "onay"]
+        if not todo:
+            raise RuntimeError("Onayladığın klip yok.")
+        slots = parse_slots(settings.get("auto_slots", ""))
+        if not slots:
+            raise RuntimeError("Paylaşım saatleri boş (Otomatik > Ayrıntılar).")
+        now = dt.datetime.now().astimezone()
+        items = youtube_api.recent_uploads()           # without this list nothing is planned, to never double-book
+        plan = {"now": now, "slots": slots, "taken": planned_times(items, st, now)}
+        times, stopped, failures = [], None, []
+        winsys.keep_awake(True)
+        try:
+            for k, item in enumerate(todo):
+                if job and job.cancelled():
+                    raise Cancelled()
+                lock.touch()
+                x = _decisions().get(item["rid"]) or {}       # changed their mind while the others were going up?
+                if x.get("status", "onay") != "onay":
+                    continue
+                item["title"] = x.get("title") or item["title"]
+                if job:
+                    job.update(f"{k + 1}/{len(todo)} yükleniyor: {item['title'][:40]}", k / len(todo))
+                if not os.path.isfile(item["file"]):
+                    failures.append(f"dosya yok: {item['title']}")
+                    continue
+                try:
+                    send(dict(item, schedule=True), st, today, plan)
+                except youtube_api.UploadLimit as e:
+                    stopped = str(e)
+                    break
+                except youtube_api.AuthError:
+                    raise
+                except Exception as e:
+                    failures.append(str(e)[:160])
+                    continue
+                times.append(st["uploads"][-1]["publish_at"])
+                st["review"].remove(item)
+                save_state(st)
+        finally:
+            winsys.keep_awake(False)
+            write_report(st)
+        return {"uploaded": len(times), "times": times, "failures": failures, "limit": stopped}
+
+
+def find_clip(file):
+    """(project, clip) that made this finished file, or (None, None)."""
+    name = os.path.basename(file)
+    for p in config.DATA.glob("*/project.json"):
+        proj = read_json(p)
+        for c in (proj or {}).get("clips") or []:
+            if any(v.get("file") == name for v in c.get("versions") or []):
+                return proj, c
+    return None, None
+
+
+def redo(yt_ids, job=None, settings=None, today=None):
+    """Render already uploaded shorts again (no on-screen title, with the mini trailer) and put them on the approval screen.
+    Nothing on YouTube is touched."""
+    from . import server
+    settings = settings or config.load_settings()
+    today = today or dt.date.today()
+    with _Lock() as lock:
+        st = load_state()
+        ctx = st.get("ctx") or {}
+        try:
+            ctx = channel_profile(youtube_api.recent_uploads())
+            st["ctx"] = ctx
+        except Exception as e:
+            log(f"Kanal bilgisi okunamadı ({e.__class__.__name__}).")
+        made, failures = 0, []
+        todo = [u for u in st["uploads"] if u.get("yt_id") in set(yt_ids)]
+        for k, u in enumerate(todo):
+            lock.touch()
+            if any(i.get("replaces") == u["yt_id"] for i in st["review"]):
+                continue
+            proj, c = find_clip(u.get("file", ""))
+            if not proj or not os.path.isfile(proj.get("path", "")):
+                failures.append(f"kaynak video bulunamadı: {u['title']}")
+                continue
+            sub = _Sub(job, k, len(todo), u["title"][:40])
+            try:
+                s = dict(settings, tag_auto=True, layout="crop", allow_pad=False)
+                c.pop("hook_title", None)
+                edit = _trailer(proj, c, s, sub)
+                server.do_render(sub, proj, s, {c["id"]})
+                sents = _clip_sentences(proj, c, s)
+                _, desc, tags = build_meta(c, {"title": u.get("source_title", "")}, sents,
+                                           desc=str(s.get("auto_desc") or "").strip() or ctx.get("desc", ""),
+                                           hashtags=s.get("auto_hashtags", ""), base_tags=ctx.get("tags") or ())
+            except Cancelled:
+                raise
+            except Exception as e:
+                log(traceback.format_exc(limit=3))
+                failures.append(f"{u['title']}: {str(e)[:120]}")
+                continue
+            st["review"].append({"rid": uuid.uuid4().hex[:10], "status": "bekliyor", "made": today.isoformat(),
+                                 "title": u["title"], "desc": desc, "tags": tags, "edit": edit, "hook_title": False,
+                                 "file": str(server._out_dir(proj, s) / c["versions"][-1]["file"]),
+                                 "source_id": u.get("source_id", ""), "source_title": u.get("source_title", ""),
+                                 "kind": "elle", "period": "", "took": "", "replaces": u["yt_id"]})
+            made += 1
+            save_state(st)
+        return {"review": made, "failures": failures}
 
 
 def set_schedule(on, time_text, today=None):

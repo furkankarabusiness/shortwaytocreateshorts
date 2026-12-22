@@ -115,7 +115,7 @@ vids = [{"id": f"video{i:06d}", "title": f"Vlog {i}", "duration": 600, "url": f"
 auto.list_videos = lambda ch, ms: vids
 def no_full(*a, **k): raise AssertionError("whole video downloaded")
 auto.fetch = no_full
-S = dict(config.load_settings(), use_ai=False, fps=30, crf=30, auto_exclude="", auto_batch=2, auto_min_sec=30, auto_min_len=6, auto_max_len=14,
+S = dict(config.load_settings(), use_ai=False, fps=30, crf=30, auto_exclude="", auto_batch=2, auto_min_sec=30, auto_review=False, auto_teaser=False, auto_min_len=6, auto_max_len=14,
          whisper_model="large-v3-turbo")
 check("planning is OFF unless the user switches it on", config.DEFAULTS["auto_publish"] is False)
 S["auto_publish"] = True

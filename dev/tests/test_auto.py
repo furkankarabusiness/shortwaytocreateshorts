@@ -145,7 +145,7 @@ def spy_render(job, proj, settings, ids):
 server.do_render = spy_render
 toasts = []; auto.toast = lambda t, m: toasts.append((t, m))
 S = dict(config.load_settings(), use_ai=False, fps=30, crf=28, auto_channel="https://www.youtube.com/@x", auto_exclude="özel video",
-         auto_batch=3, auto_min_sec=5, auto_min_len=3, auto_max_len=6, auto_gap_days=14, auto_whisper="", auto_fast=False)
+         auto_batch=3, auto_min_sec=5, auto_min_len=3, auto_max_len=6, auto_gap_days=14, auto_whisper="", auto_fast=False, auto_review=False, auto_teaser=False)
 rec["meta"].clear()
 D = dt.date
 # one test clip right now (the button)
@@ -230,7 +230,7 @@ for _ in range(100):
     time.sleep(0.2)
 check("'YouTube'a bağlan' button signs in", j["state"] == "done" and j["result"]["channel"] == "Furkan Kara Vlog" and call("/api/auto")[1]["channel"] == "Furkan Kara Vlog", j)
 rec["meta"].clear()
-config.save_settings({k: S[k] for k in ("auto_fast", "auto_exclude", "auto_min_sec", "auto_min_len", "auto_max_len", "use_ai", "fps", "crf")})
+config.save_settings({k: S[k] for k in ("auto_review", "auto_teaser", "auto_fast", "auto_exclude", "auto_min_sec", "auto_min_len", "auto_max_len", "use_ai", "fps", "crf")})
 c, o = call("/api/auto/run", {"count": 1})
 for _ in range(600):
     j = call("/api/job/" + o["job"])[1]
