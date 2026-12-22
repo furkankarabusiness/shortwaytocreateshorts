@@ -124,7 +124,9 @@ def list_videos(channel, min_sec, limit=300):
         raise RuntimeError("Kanal bağlantısı boş. Araçta Ayarlar > Otomatik mod bölümüne kanal linkini yaz.")
     if not re.search(r"/(videos|streams|shorts)/?$", url):
         url = url.rstrip("/") + "/videos"
-    opts = {"quiet": True, "extract_flat": True, "playlistend": limit, "skip_download": True, "socket_timeout": 30}
+    # Turkish metadata: without this YouTube hands out machine-translated English titles, and exclusions by title miss them
+    opts = {"quiet": True, "extract_flat": True, "playlistend": limit, "skip_download": True, "socket_timeout": 30,
+            "extractor_args": {"youtube": {"lang": ["tr"]}}}
     js = ytdl._js_runtimes()
     if js:
         opts["js_runtimes"] = js
