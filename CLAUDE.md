@@ -97,3 +97,8 @@ Gerçek Windows'ta, gerçek YouTube'da ve kullanıcının gerçek vlogunda **do�
 - Açıklama: `Vlogun tamamı: <ad>` + kullanıcının sabit metni + konu hashtag'i. `usual_text` sabit metni ayıklar.
 - Google uygulaması 31.12.2026'da **Üretimde**. `docs/` GitHub Pages (tanıtım + gizlilik): silme; izin ya da gönderilen veri değişirse gizlilik sayfasını da güncelle.
 - Kullanıcı "bilinen yer/kişi" vlog serisi istemiyor. Çalışma konusu yalnızca Shorts; uzun video istatistiği kaynak seçmek için.
+
+## v0.17.1 (31.12.2026)
+- Bölüm indirme ara sıra HTTP 403 ile düşüyor (ffmpeg kodu 3436169992, son 8 klipte 2 kez). Seçilen an korunur, bütün video indirilip yalnızca o an yazılır (`_from_captions`). Bu yol gerçek PC'de henüz denenmedi, testte geçti.
+- Gerçek denemede ses temiz (-14.1 LUFS, boşluk yok). Transkriptte karar metni Gemini'nindi; Whisper %99, Bitig %97 benzer. Bitig tek başına hata yapabiliyor ("tişört" yerine "çöp").
+- `/api/auto/log` son 80 günlük satırını verir.
