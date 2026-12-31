@@ -268,3 +268,6 @@ SURUM 0.17.0
 - Klip anlarini Gemini vlogu izleyip dinleyerek secer (herkese acik videolar, ucretsiz).
 - En cok izlenen Shorts'lar acilir kapanir; sayilar sayfa acikken 10 dakikada bir, ayrica her gun yenilenir. Yeni klipler bunlara gore secilir.
 - Aciklamanin basinda vlogun adi, sonunda konu hashtag'i var.
+
+SURUM 0.17.1
+- Bolum indirilemezse secilen an kaybolmaz, ayni an butun videodan alinir. Izlenme listesinde ayni video iki kez gorunmez.

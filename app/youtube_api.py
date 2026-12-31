@@ -234,7 +234,7 @@ def recent_uploads(limit=50):
         page = d.get("nextPageToken")
         if not page or not d.get("items"):
             break
-    out = []
+    ids, out = list(dict.fromkeys(ids)), []            # a page may repeat the last one of the page before
     for k in range(0, len(ids), 50):
         out += get("videos?part=snippet,status,statistics,contentDetails&id=" + ",".join(ids[k:k + 50]))
     return out

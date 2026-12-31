@@ -724,6 +724,8 @@ class Handler(BaseHTTPRequestHandler):
                                        "presets": captions.PRESETS,
                                        "cap_styles": captions.STYLES,
                                        "busy": bool(jobs.running())})
+            if p == "/api/auto/log":
+                return self._json({"lines": auto.log_tail()})
             if p == "/api/auto/top":                     # view counts, asked again every 10 minutes at most
                 d = stats.refresh()
                 return self._json({"shorts": [{k: r.get(k) for k in ("id", "title", "views", "likes", "new")} for r in d["shorts"][:10]],

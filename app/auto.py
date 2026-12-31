@@ -519,7 +519,14 @@ def _from_captions(source, s, st, job):
     if job.cancelled():
         raise Cancelled()
     job.update("yalnızca seçilen bölüm indiriliyor", 0.08)
-    path = fast.section(meta, a, b, job.cancelled)
+    try:
+        path = fast.section(meta, a, b, job.cancelled)
+    except Cancelled:
+        raise
+    except Exception as e:                                   # the moment is found: do not start all over, take the whole video
+        log(f"  bölüm indirilemedi ({e.__class__.__name__}: {str(e)[:200]}), bütün video indiriliyor")
+        job.update("bütün video indiriliyor", 0.1)
+        path, a = fetch(source["url"], s, lambda m, f: job.update(m, 0.1 + 0.1 * f), job.cancelled), 0.0
     return path, a, (c["start"] - a, c["end"] - a, c)
 
 
@@ -1001,6 +1008,13 @@ def _finish(st, done, failures, stopped, need, kind):
         toast("Klip Atölyesi", "Klip yüklenemedi: " + (failures[0] if failures else "uygun video çıkmadı"))
     log(f"Bitti: {n} yüklendi, bekleyen {len(st['pending'])}.")
     return {"uploaded": n, "scheduled": timed, "need": need, "failures": failures, "limit": stopped, "waiting": len(st["pending"])}
+
+
+def log_tail(n=80):
+    try:
+        return (_dir() / "log.txt").read_text(encoding="utf-8", errors="replace").splitlines()[-n:]
+    except OSError:
+        return []
 
 
 def overview(settings, today=None):

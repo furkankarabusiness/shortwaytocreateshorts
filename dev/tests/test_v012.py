@@ -145,6 +145,14 @@ forget()
 r = auto.run(S, today=dt.date(2026, 12, 27), rng=random.Random(4), count=2)
 check("if the channel cannot be read nothing is planned (never double-booked)", r["uploaded"] == 2 and r["scheduled"] == 0 and uploads[-1]["at"] is None, r)
 youtube_api.recent_uploads = lambda limit=50: items
+# the partial download fails -> the same moment from the whole video, nothing is chosen again
+real_section = fast.section
+def nosec(*a, **k): raise RuntimeError("ffmpeg exited with code 1")
+fast.section = nosec; p2 = "/tmp/v012_full2.mp4"; shutil.copy(src, p2); open(p2, "ab").write(b"\0"); auto.fetch = lambda u, s, *a: p2
+forget(); seen.clear(); analyzed = []; ra = server.do_analyze; server.do_analyze = lambda *a: analyzed.append(1)
+item = auto.make_one(vids[1], dict(S, auto_min_sec=30), auto.load_state(), random.Random(1)); server.do_analyze = ra
+check("partial download fails: same moment, whole video, only the moment is heard", not analyzed and len(seen) == 1 and seen[0][1] < 60 and item["range"][0] >= 8, (seen, item["range"]))
+fast.section = real_section
 # captions missing -> old way, and it says so
 def nocap(*a, **k): raise fast.NoCaptions("YouTube altyazısı yok")
 fast.captions = nocap
