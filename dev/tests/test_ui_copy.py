@@ -66,8 +66,8 @@ try:
     check("copy made for each clip (titles, title, desc)", c == 200 and cp["title"] and cp["desc"] and cl[2]["copy"]["title"], str(cp)[:200])
     src1 = cl[1]["tags_info"]["src"]
     check("no fixed ('sabit') tag was added", "sabit" not in src1.values(), src1)
-    check("general Shorts tags come first", cl[1]["tags"][:3] == ["shorts", "youtube shorts", "keşfet"] and list(src1.values()).count("genel") == 6, cl[1]["tags"])
-    check("clip-specific tags follow", "kahvaltı sofrası" in cl[1]["tags"] and "kisa video" not in cl[1]["tags"], cl[1]["tags"])
+    check("general Shorts tags are there", {"shorts", "youtube shorts", "keşfet"} <= set(cl[1]["tags"]) and "genel" in src1.values(), cl[1]["tags"])
+    check("the subject comes first", cl[1]["tags"][0] == "yemek vlog", cl[1]["tags"])
     # the tags YouTube Studio already adds count toward the 500 and are never repeated
     RES = "Vlog, Günlük Vlog, Keşfet, Fyp, Lifestyle, Furkan Kara"
     c, _ = post("/api/settings", {"tag_reserved": RES}); c2, r2 = post("/api/tags", {"clip_ids": [1]}); t1 = {x["id"]: x for x in r2["project"]["clips"]}[1]["tags"]
@@ -94,7 +94,7 @@ try:
               pg.evaluate("(()=>{const t=document.querySelector('.clip .txt'),g=document.querySelector('.clip .tgbox');return !!(t.compareDocumentPosition(g)&Node.DOCUMENT_POSITION_FOLLOWING)})()"))
         check("ready-video card has quick copy buttons instead of a second box", pg.locator(".ocard .qcopy").count() == 6 and pg.locator(".ocard .tgbox").count() == 0)
         pg.locator(".ocard .qcopy[data-f=tags]").first.click(); time.sleep(0.5)
-        check("quick copy puts the tags on the clipboard", pg.evaluate("navigator.clipboard.readText()").startswith("shorts, youtube shorts"), pg.evaluate("navigator.clipboard.readText()"))
+        check("quick copy puts the tags on the clipboard", pg.evaluate("navigator.clipboard.readText()").startswith("yemek vlog, yemek"), pg.evaluate("navigator.clipboard.readText()"))
         pg.wait_for_function("[...document.querySelectorAll('.cptitle')].every(i=>i.value.length>3)", timeout=15000)
         t1 = pg.locator(".cptitle").first.input_value(); d1 = pg.locator(".cpdesc").first.input_value()
         check("boxes are filled", t1 and "#Shorts" in d1, (t1, d1[:80]))

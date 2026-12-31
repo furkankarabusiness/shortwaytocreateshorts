@@ -57,6 +57,13 @@ def _migrate():
 DEFAULT_EXCLUDE = "DRIFT YARIŞMASINA GİTTİK\nbabişkolarla snapchat\nFİNAL HER ŞEYDEN ÖNEMLİDİR\nGECELER KARA TREN\nılgaz anadolu'nun, sen yüce bir dağısın\nKERIFORNICATION"
 
 
+DEFAULT_TAG_FILL = ("vlog, günlük vlog, gunluk vlog, türk vlog, turk vlog, türkçe vlog, turkce vlog, shorts, youtube shorts, "
+                    "shorts vlog, vlog shorts, kısa video, kisa video, türkçe shorts, turkce shorts, daily vlog, turkish vlog, "
+                    "vlogger, günlük hayat, gunluk hayat, samimi vlog, komik anlar, doğal vlog, vlog türkçe, türk youtuber, "
+                    "turk youtuber, keşfet, kesfet, chill vlog, hayattan kesitler, anı vlog, memories, türkçe kısa video, "
+                    "komik video, kamera arkası, bir günüm, yeni vlog")
+
+
 def _upgrade_settings():
     """One-time bumps so older saved choices do not keep the weaker speech model or the far-away framing."""
     try:
@@ -93,6 +100,15 @@ def _upgrade_settings():
             data["auto_hook_title"] = "hic"
             write_json(SETTINGS_FILE, data)
         data = read_json(SETTINGS_FILE, None)
+        if isinstance(data, dict) and not data.get("_solo"):              # v0.16: works alone every Sunday, one short a day
+            data.update(_solo=True, auto_review=False, auto_batch=7, auto_hook_title="hic")
+            if len(str(data.get("tag_fill", ""))) >= 290:              # was cut at 300 letters when it was saved
+                have = [x.strip() for x in str(data["tag_fill"]).rsplit(",", 1)[0].split(",") if x.strip()]
+                data["tag_fill"] = ", ".join(have + [x for x in DEFAULT_TAG_FILL.split(", ") if x not in have])
+            for k in ("auto_teaser", "tiktok_start", "tiktok_slots"):
+                data.pop(k, None)
+            write_json(SETTINGS_FILE, data)
+        data = read_json(SETTINGS_FILE, None)
         if isinstance(data, dict) and not data.get("_ax"):                # v0.11: add the excluded videos to a saved list
             data["_ax"] = True
             if "auto_exclude" in data:
@@ -120,12 +136,6 @@ _upgrade_settings()
 UPDATE_REPO = "furkankarabusiness/shortwaytocreateshorts"
 
 OUT_W, OUT_H = 1080, 1920
-
-DEFAULT_TAG_FILL = ("vlog, günlük vlog, gunluk vlog, türk vlog, turk vlog, türkçe vlog, turkce vlog, shorts, youtube shorts, "
-                    "shorts vlog, vlog shorts, kısa video, kisa video, türkçe shorts, turkce shorts, daily vlog, turkish vlog, "
-                    "vlogger, günlük hayat, gunluk hayat, samimi vlog, komik anlar, doğal vlog, vlog türkçe, türk youtuber, "
-                    "turk youtuber, keşfet, kesfet, chill vlog, hayattan kesitler, anı vlog, memories, türkçe kısa video, "
-                    "komik video, kamera arkası, bir günüm, yeni vlog")
 
 DEFAULTS = {
     "gemini_key": "",
@@ -155,12 +165,9 @@ DEFAULTS = {
     "auto_desc": "",               # description of every short; empty: copied from the channel's earlier uploads
     "auto_hashtags": "#vlog #günlükvlog #türkçevlog",   # last line of the description
     "auto_hook_title": "hic",      # big title on the first seconds: "hic" (user disliked it), "yarisi", "hep"
-    "auto_teaser": True,           # mini trailer: the most striking sentence first (loops when it is the last one)
-    "auto_review": True,           # keep new shorts on this computer until the user approves them in the app
-    "tiktok_start": "2027-01-01",  # TikTok folder: first posting day
-    "tiktok_slots": "19:00, 22:00",    # TikTok folder: posting times written into the file names
+    "auto_review": False,          # True: keep new shorts on this computer until the user approves them in the app
     "loudnorm": True,              # bring every short to the same loudness
-    "auto_batch": 14,              # automatic mode: shorts made every Sunday
+    "auto_batch": 7,               # automatic mode: shorts made every Sunday (one a day)
     "auto_time": "09:00",          # automatic mode: what time the computer starts working
     "auto_min_sec": 180,           # automatic mode: source videos shorter than this are ignored
     "auto_min_len": 20,            # automatic mode: Shorts sweet spot is roughly 20-40 s

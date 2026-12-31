@@ -159,7 +159,7 @@ import subprocess, re as _re
 from app import media as _media
 auto.run(dict(S, auto_publish=False, auto_hook_title="yarisi"), count=2, today=dt.date(2026, 12, 23))
 u = auto.load_state()["uploads"]
-check("title on screen for every other short", [bool(e.get("hook_title")) for e in u] == [True, False], u)
+check("no writing on screen, whatever an old setting says", not any(e.get("hook_title") for e in u), u)
 r_ = subprocess.run([_media.ff(), "-hide_banner", "-i", u[0]["file"], "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True)
 lufs = [float(v) for v in _re.findall(r"I:\s+(-?[\d.]+) LUFS", r_.stderr)]
 check("loudness brought to about -14 LUFS", bool(lufs) and -17 < lufs[-1] < -11, lufs[-1:])

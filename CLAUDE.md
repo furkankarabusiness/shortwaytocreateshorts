@@ -3,7 +3,7 @@
 Kullanıcı Türkçe konuşur. **Cevapları kısa, sade Türkçe yaz.** Hata görünce yorulabiliyor; uzun teknik açıklama yerine "ne oldu, ne yaptım, ne yapması gerek" de.
 
 ## Bu proje ne?
-Uzun yatay vloglardan seri dikey YouTube Shorts klipleri çıkaran, **kişisel kullanım için yerel bir araç**. Kullanıcı Windows PC'de (PowerShell 5.1, **Google Chrome**) çalıştırır. Docker yok. Sürüm: `app/__init__.py` (şu an 0.12.1). Uygulama içi güncelleyici bu depodan çeker ("Yeni sürüm var → Güncelle"), yani ZIP'i tekrar indirmeye gerek yoktur.
+Uzun yatay vloglardan seri dikey YouTube Shorts klipleri çıkaran, **kişisel kullanım için yerel bir araç**. Kullanıcı Windows PC'de (PowerShell 5.1, **Google Chrome**) çalıştırır. Docker yok. Sürüm: `app/__init__.py` (güncel sürüm orada). Uygulama içi güncelleyici bu depodan çeker ("Yeni sürüm var → Güncelle"), yani ZIP'i tekrar indirmeye gerek yoktur.
 
 Akış: video seç (dosya ya da YouTube linki) → yazıya dök → en iyi anları bul → klip kartlarında başlık/açıklama/altyazı düzelt → canlı önizleme → oluştur (60 fps) → revize → yükleme planı.
 
@@ -82,3 +82,10 @@ Gerçek Windows'ta, gerçek YouTube'da ve kullanıcının gerçek vlogunda **do�
 - YouTube izni yalnızca upload+readonly: var olan videolar API ile düzenlenemez.
 - Beğendiği başlık tarzı: kısa, BÜYÜK HARF, konuşma dili, çoğu iki vuruşlu.
 
+
+## v0.16.0 (31.12.2026)
+- **Ses hatası:** `concat` + `loudnorm` aynı ffmpeg grafiğinde ilk 3 saniyenin zaman damgasını bozuyordu (cızırtı, sonra sessizlik). Ses artık `app/sound.py` ile ayrı WAV olarak yapılır; `sound.problem` biten dosyayı oynatıcı gibi dinler, bozuksa klip verilmez. Sesi bir daha filtre grafiğinde birleştirme.
+- **Etiket/başlık:** `app/brain.py`. Transkriptten kelime parçası ve YouTube arama önerisi KULLANILMAZ; konu (Gemini, yoksa `TOPICS`). `brain.learn` kullanıcının Studio'daki düzeltmelerinden öğrenir. Gemini'nin başlığını rastgele cümleyle ezme.
+- **Tek başına çalışır:** `auto_review=False`, `auto_batch=7`, giriş yoksa klipler `pending`te bekler. Önce en yeni vloglar (`pick_videos`). `brain.judge` zayıf anı eler, video atlanır.
+- Kullanıcının istemedikleri (tekrar ekleme): fragman, döngü, ekran/kapak yazısı, TikTok bölümü, sayfada yüklenen klip listesi.
+- Google uygulaması "Testing" durumunda: giriş 7 günde düşer. Yayınlamak için ana sayfa + gizlilik adresi gerekiyor.

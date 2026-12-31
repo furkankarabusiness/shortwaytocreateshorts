@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import winsys
 winsys.quiet_console()            # desktop icon (pythonw): give prints somewhere to go before anything else loads
 from . import tags as tags_mod
-from . import __version__, auto, winsys, youtube_api, bridge, captions, clips as clips_mod, config, copytext, gemini, jobs, localai, media, plan, project, reframe, render, revise, tiktok, transcribe, updater, ytdl
+from . import __version__, auto, brain, winsys, youtube_api, bridge, captions, clips as clips_mod, config, copytext, gemini, jobs, localai, media, plan, project, reframe, render, revise, transcribe, updater, ytdl
 from .common import Cancelled, clean_path, read_json, safe_name, tr_upper
 
 STATE = {"project": None, "port": 8765}
@@ -27,7 +27,7 @@ INT_KEYS = {"clip_count": (1, 20), "min_len": (5, 170), "max_len": (10, 180), "f
             "crf": (10, 28), "caption_words": (1, 6), "caption_size": (40, 160), "caption_y": (30, 90),
             "auto_batch": (1, 21), "auto_min_sec": (60, 7200), "auto_min_len": (10, 60),
             "auto_max_len": (15, 90), "auto_gap_days": (0, 120)}
-BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto", "title_upper", "auto_fast", "auto_publish", "auto_teaser", "auto_review"}
+BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto", "title_upper", "auto_fast", "auto_publish", "auto_review"}
 CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo"}, "language": {"tr", "en", "auto"},
            "layout": {"crop", "blur"}, "yt_cookies": {"auto", "off", "firefox", "edge", "chrome", "brave"}, "closeness": {"uzak", "orta", "yakin"}, "caption_style": {"vurgulu", "sade", "kutulu", "kalin", "kalin_sari", "minimal", "altin", "kapali"}}
 
@@ -62,12 +62,11 @@ def _clean_settings(patch):
         elif k == "auto_time":
             if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(v)):
                 out[k] = str(v)
-        elif k == "tiktok_start":
-            if re.fullmatch(r"\d{4}-\d\d-\d\d", str(v)):
-                out[k] = str(v)
         elif k == "auto_exclude":
             out[k] = str(v)[:4000]
-        elif k in ("tag_seeds", "tag_general", "tag_fill"):
+        elif k == "tag_fill":
+            out[k] = str(v)[:1200]
+        elif k in ("tag_seeds", "tag_general"):
             out[k] = str(v)[:300]
         elif k == "tag_reserved":
             out[k] = str(v)[:600]
@@ -369,18 +368,10 @@ def clear_others(keep_id):
     return n
 
 
-_SUG_CACHE = {}
 
 
 def make_tags(proj, ids, settings, only_missing=False):
     """Make YouTube tags for the given clips from what is said in them. Internet is optional (fails soft)."""
-    offline = bool(os.environ.get("KLIP_TAGS_OFFLINE"))
-    if len(_SUG_CACHE) > 400:
-        _SUG_CACHE.clear()
-    sug = None
-    if not offline:
-        sug = tags_mod.Suggester(deadline=time.time() + 45)
-        sug.cache = _SUG_CACHE
     done = []
     for c in [c for c in proj["clips"] if c["id"] in ids]:
         if only_missing and c.get("tags") and c.get("copy"):
@@ -389,18 +380,26 @@ def make_tags(proj, ids, settings, only_missing=False):
             words = [w["w"] for w in project.clip_words(proj, c, project.effective(settings, c))]
         except Exception:
             words = []
-        r = tags_mod.make(words, c.get("title", ""), c.get("description", ""), settings.get("tag_seeds", ""), sug,
-                           general=settings.get("tag_general", ""), reserved=settings.get("tag_reserved", ""))
-        for t in tags_mod.fill(r["tags"], settings.get("tag_fill", ""), settings.get("tag_reserved", "")):
-            if t not in r["tags"]:
-                r["tags"].append(t)
-                r["src"][t] = "genel"
-        r["chars"] = tags_mod.tags_len(tags_mod.parse_text(settings.get("tag_reserved", "")) + r["tags"])
+        text = " ".join(words)
+        reserved = tags_mod.parse_text(settings.get("tag_reserved", ""))
+        pack = None
+        try:                                         # what the clip is about, not pieces of its sentences
+            pack = brain.package(settings, text, proj.get("name", ""))
+        except Exception as e:
+            print("[etiket]", e.__class__.__name__, str(e)[:120])
+        own = (pack or {}).get("tags") or brain.topic_tags(text, c.get("title", ""))
+        seeds = tags_mod.parse_text(settings.get("tag_seeds", ""))
+        full = brain.tag_list(own, reserved + seeds, settings.get("tag_general", ""), settings.get("tag_fill", ""))
+        skip = {tags_mod.tr_lower(t) for t in reserved}
+        tags = [t for t in full if tags_mod.tr_lower(t) not in skip]
+        src = {t: "sabit" if t in seeds else ("klip" if t in own else "genel") for t in tags}
+        r = {"tags": tags, "src": src, "chars": tags_mod.tags_len(full), "reserved_chars": tags_mod.tags_len(reserved) if reserved else 0,
+             "mode": "online" if pack else "yok", "ok": 0, "asked": 0}
         with LOCK:
             c["tags"] = r["tags"]
             c["tags_info"] = {"mode": r["mode"], "ok": r["ok"], "asked": r["asked"], "chars": r["chars"], "reserved": r.get("reserved_chars", 0), "src": r["src"]}
             old = c.get("copy") or {}
-            cp = copytext.make(c.get("title", ""), c.get("description", ""), c.get("hook", ""), " ".join(words), r["tags"], r["src"])
+            cp = copytext.make((pack or {}).get("title") or c.get("title", ""), c.get("description", ""), c.get("hook", ""), " ".join(words), r["tags"], r["src"])
             if old.get("edited"):                       # what the user typed by hand stays
                 for k in ("title", "desc"):
                     if old.get("edited_" + k):
@@ -689,7 +688,6 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/auto":
                 j = jobs.running()
                 o = auto.overview(config.load_settings())
-                o["tiktok"] = tiktok.overview(config.load_settings())
                 o["job"] = j.id if j and j.kind in ("auto", "ytlogin") else None
                 return self._json(o)
             if p == "/api/state":
@@ -726,8 +724,6 @@ class Handler(BaseHTTPRequestHandler):
                     proj = STATE["project"]
                     jpg = style_preview(proj, st, config.load_settings())
                 return self._send(200, jpg, "image/jpeg", {"Cache-Control": "max-age=300"})
-            if p == "/api/auto/status":
-                return self._json(auto.upload_status(config.load_settings()))
             if p == "/api/auto/video":
                 item = auto.review_item((parse_qs(u.query).get("id") or [""])[0])
                 return self._file(item["file"]) if item else self._err("Yok.", 404)
@@ -775,13 +771,6 @@ class Handler(BaseHTTPRequestHandler):
                 def work(j):
                     j.result = auto.publish_approved(j)
                 return self._json({"job": jobs.start("auto", work).id})
-            if p == "/api/tiktok/export":
-                return self._json(tiktok.export(config.load_settings()))
-            if p == "/api/tiktok/open":
-                d = tiktok.folder(config.load_settings())
-                d.mkdir(parents=True, exist_ok=True)
-                _open_folder(d)
-                return self._json({"ok": True})
             if p == "/api/auto/redo":
                 ids = [str(x) for x in data.get("ids") or []][:21]
 

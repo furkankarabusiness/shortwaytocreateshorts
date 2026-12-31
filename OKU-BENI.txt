@@ -249,3 +249,10 @@ SURUM 0.15.0
 - Her yuklemede: video ve baslik dili Turkce, yapay zeka/degistirilmis icerik Hayir, ucretli tanitim Hayir, cocuklara ozel degil.
 - Etiketler yaklasik 500 karaktere tamamlanir (Etiket ayarlari > 500 karakteri tamamlayan etiketler).
 - Baslik onerileri begendigin tarza gore yazilir.
+
+SURUM 0.16.0
+- Ses hatasi duzeldi: ilk 3 saniyesi cizirtili ya da sessiz klip artik cikmaz. Her klibin sesi yuklenmeden once kontrol edilir.
+- Etiket ve baslik klibin konusundan yazilir, konusmadan parca alinmaz. Studio'da duzelttiklerinden kendiliginden ogrenir.
+- Her pazar kendi basina calisir, onay beklemez, YouTube'a gizli yukler. YouTube girisi duserse klipleri yine hazirlar, giris yapilinca yukler.
+- Once en yeni vloglar kullanilir. Haftada 7 klip (gunde 1). Zayif an varsa o video atlanir.
+- Fragman, dongu, ekran basligi ve TikTok bolumu kaldirildi. Sayfada yalnizca en cok izlenen Shorts'lar kaldi.

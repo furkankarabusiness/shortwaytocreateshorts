@@ -88,10 +88,10 @@ check("a normal vlog is not excluded by the default list", not auto.excluded(vs[
 S = dict(config.load_settings(), auto_exclude="özel video", auto_batch=3, auto_gap_days=14)
 st = auto.load_state()
 order, nx = auto.pick_videos(vs, st, S, 2, random.Random(1), log_fn=lambda m: None)
-check("excluded video never picked, the rest are all there", nx == 1 and len(order) == 4 and vs[3] not in order)
+check("excluded video never picked, the rest are all there", nx == 1 and {v["id"] for v in order} == {v["id"] for v in vs} - {vs[3]["id"]})
 st["done"][vs[0]["id"]] = {"title": "x", "date": dt.date.today().isoformat()}
 order, _ = auto.pick_videos(vs, st, S, 2, random.Random(2), log_fn=lambda m: None)
-check("a video used lately goes to the back", order[-1]["id"] == vs[0]["id"])
+check("newest first; a video used lately still has its turn", [v["id"] for v in order][:1] == [vs[0]["id"]] and len(order) >= 4, order)
 sun = dt.date(2026, 12, 27)
 check("a week starts on Sunday", auto.period_start(sun) == sun and auto.period_start(dt.date(2027, 1, 2)) == sun and auto.next_sunday(dt.date(2026, 12, 22)) == sun and auto.next_sunday(sun) == sun)
 st = auto.load_state(); st["start"] = sun.isoformat()
@@ -114,7 +114,7 @@ check("a title never ends on a dangling word or a full stop", auto.pick_title({"
 check("title is capped at 100 chars", len(auto.pick_title({"title": "a " * 80})) <= 100)
 check("default channel is the user's channel", config.DEFAULTS["auto_channel"].endswith("@furkankaramemories"))
 p2 = clips_mod.build_prompt({"segments": [{"start": 0, "end": 1, "text": "x", "words": []}]}, 60, 3, 20, 45)
-check("prompt asks for short, curiosity-waking titles", "MERAK UYANDIRAN" in p2 and "Sarışınlar çat" in p2)
+check("prompt asks for short, curiosity-waking titles", "MERAK UYANDIRAN" in p2 and "Nasıl işsiz kaldım" in p2)
 
 # ---------------- 4) a full automatic run (real render/tags, fake channel + fake YouTube)
 srcs = {}
@@ -170,7 +170,7 @@ r = auto.run(S, today=D(2026, 12, 27), rng=random.Random(7))
 st = auto.load_state()
 week = [u for u in st["uploads"] if u["kind"] == "haftalik"]
 check("Sunday: the whole set is uploaded", r["uploaded"] == 3 and len(week) == 3, r)
-check("each clip of the set comes from a DIFFERENT, not excluded video", len({u["source_id"] for u in week}) == 3 and vs[3]["id"] not in {u["source_id"] for u in week}, week)
+check("at most two clips of a set come from the same video, never an excluded one", max(sum(1 for u in week if u["source_id"] == x["id"]) for x in vs) <= 2 and vs[3]["id"] not in {u["source_id"] for u in week}, week)
 check("notification says how many are waiting in Studio", any("3 klip" in m for t, m in toasts), toasts)
 check("the next day nothing more is made", auto.run(S, today=D(2026, 12, 28), rng=random.Random(8))["uploaded"] == 0)
 check("report file lists the uploads with Studio links", "studio.youtube.com/video/VID" in (auto._dir() / "rapor.txt").read_text(encoding="utf-8"))
