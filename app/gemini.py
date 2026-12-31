@@ -110,7 +110,9 @@ def _http(url, body, key, timeout):
         raise GeminiError(e.code, msg or f"HTTP {e.code}")
     except urllib.error.URLError as e:
         raise GeminiError(0, f"Gemini'ye bağlanılamadı: {e.reason}", "net")
-    except (TimeoutError, OSError) as e:
+    except TimeoutError:
+        raise GeminiError(0, "Gemini çok yavaş, yanıt gelmedi.", "slow")
+    except OSError as e:
         raise GeminiError(0, f"Gemini'ye bağlanılamadı: {e}", "net")
 
 
@@ -162,7 +164,7 @@ def ask_json(settings, prompt, schema, timeout=90):
     if not ai_ready(settings):
         raise GeminiError(0, "Gemini kapalı ya da şu an duraklatıldı.", "off")
     key = settings["gemini_key"].strip()
-    quota = gone = 0
+    quota = gone = slow = 0
     last = None
     for m in _candidates(key, settings):
         for use_schema in (True, False):
@@ -181,6 +183,11 @@ def ask_json(settings, prompt, schema, timeout=90):
                     raise
                 if e.kind == "net":
                     raise
+                if e.kind == "slow":                       # this model is busy: try the next one, but not for ever
+                    slow += 1
+                    if slow >= 3:
+                        raise
+                    break
                 if e.kind == "quota":
                     quota += 1
                     break                                  # other models have their own quota

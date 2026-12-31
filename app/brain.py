@@ -4,6 +4,7 @@ Tags are never cut out of the transcript. Gemini (free) names the subject and wh
 it a small hand-made list of the channel's own subjects is used. Pieces of sentences ("güzeldi sonrasında", "kendi", "maaşımı
 verdim") and YouTube suggestions made from such pieces ("güzeldir kabe yolları") cannot get in any more."""
 import re
+import time
 
 from . import gemini
 from .tags import clean_tag, fold, tags_len, tr_lower
@@ -72,6 +73,17 @@ def topic_tags(text, title="", most=3):
     return [lst[i] for i in range(12) for lst in lists if i < len(lst)]
 
 
+def _ask(settings, prompt, schema):
+    """Nobody is there to press again on a Sunday: a busy or unreachable Gemini gets two more chances."""
+    for wait in (15, 45, 0):
+        try:
+            return gemini.ask_json(settings, prompt, schema, timeout=75)[0]
+        except gemini.GeminiError as e:
+            if not wait or e.kind in ("key", "quota", "gone", "off"):
+                raise
+            time.sleep(wait)
+
+
 _ORDER = {"type": "OBJECT", "required": ["items"], "properties": {"items": {"type": "ARRAY", "items": {
     "type": "OBJECT", "required": ["id", "score", "clear"], "properties": {
         "id": {"type": "INTEGER"}, "score": {"type": "INTEGER"}, "clear": {"type": "BOOLEAN"}, "why": {"type": "STRING"}}}}}}
@@ -93,7 +105,7 @@ def judge(settings, texts, video_title=""):
         "ilk cümle durduruyor ve bir sonuca varıyor. 5-7: idare eder. 1-4: sıradan geçiş konuşması, selamlama, boş sohbet.\n"
         "- Önemsiz anlık ayrıntılar (burnunda bir şey var, saçım nasıl, ışık kötü, kamera kaydı mı) komik bir olaya dönüşmüyorsa en çok 4 alır.\n"
         "Kibar olma, çoğu aday 8'i hak etmez.\n\nAdaylar:\n" + lines)
-    obj, _ = gemini.ask_json(settings, prompt, _ORDER)
+    obj = _ask(settings, prompt, _ORDER)
     out = {}
     for it in (obj or {}).get("items") or []:
         try:
@@ -139,7 +151,7 @@ def package(settings, text, video_title="", learned=None, top=()):
         "onlar ayrıca ekleniyor. Yazım hatası olan etiket yazma.\n"
         + (f"- Kanal sahibinin elle eklediği iyi örnekler: {added}\n" if added else "")
         + (f"- Kanal sahibinin SİLDİĞİ kötü etiketler, benzerlerini yazma: {bad}\n" if bad else ""))
-    obj, _ = gemini.ask_json(settings, prompt, _PACK)
+    obj = _ask(settings, prompt, _PACK)
     title = " ".join(str((obj or {}).get("title") or "").split()).strip(" .\"'“”")
     return {"topic": str((obj or {}).get("topic") or "").strip()[:80], "title": title[:70],
             "tags": clean_tags((obj or {}).get("tags"), ln.get("bad") or ())[:18]}

@@ -259,3 +259,6 @@ SURUM 0.16.0
 
 SURUM 0.16.1
 - Aciklamada hashtag iki kez yazilmaz. An secimi daha secici, etiketler konuya daha bagli.
+
+SURUM 0.16.2
+- Gemini yavas kalirsa baska modelle ve biraz bekleyerek yeniden sorulur, etiketler konusuz kalmaz.

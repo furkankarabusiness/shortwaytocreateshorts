@@ -92,7 +92,25 @@ gemini.ask_json = lambda *a, **k: ({"items": [{"id": 0, "score": 4, "clear": Tru
 try: auto._best(c3, segs, s, "V"); ok = False
 except auto.Skip: ok = True
 check("nothing worth it -> this video is skipped instead of a weak short", ok)
+tries = []; real_sleep = brain.time.sleep; brain.time.sleep = lambda n: None
+def flaky(*a, **k):
+    tries.append(1)
+    if len(tries) < 3: raise gemini.GeminiError(0, "yavaş", "slow")
+    return {"topic": "t", "title": "Oyun", "tags": ["zincirli oyun"]}, "m"
+gemini.ask_json = flaky
+check("a busy Gemini is asked again", brain.package(s, "metin")["tags"] == ["zincirli oyun"] and len(tries) == 3)
+brain.time.sleep = real_sleep
 gemini.ask_json, gemini.ai_ready = real_ask, real_ready
+seen = []
+rh, rc = gemini._http, gemini._candidates
+gemini._candidates = lambda k, s_: ["a", "b"]
+def slow_first(url, *a):
+    seen.append(url)
+    if "/a:" in url: raise gemini.GeminiError(0, "x", "slow")
+    return {"candidates": [{"content": {"parts": [{"text": "{\"ok\": 1}"}]}}]}
+gemini._http = slow_first
+check("a slow model is left for the next one", gemini.ask_json(dict(s, gemini_key="k", use_ai=True), "p", {})[0] == {"ok": 1} and len(seen) == 2, seen)
+gemini._http, gemini._candidates = rh, rc
 
 m = auto.build_meta({"title": "x"}, {}, desc="reklam yok.\n\n#vlog #günlükvlog #türkçevlog", hashtags="#vlog #günlükvlog #türkçevlog")
 check("hashtags are written once, also when the channel's text already has them", m[1] == "reklam yok.\n\n#vlog #günlükvlog #türkçevlog", m[1])
