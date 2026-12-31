@@ -67,6 +67,7 @@ def fake_analyze(job, proj, settings):
                       "cover_at": None, "reason": "", "score": 8, "include": True, "text_override": None}]
     proj["next_id"] += 1; project.save(proj)
 server.do_analyze = fake_analyze
+auto.hear = lambda *a, **k: {}
 toasts = []; auto.toast = lambda a, b: toasts.append(b)
 S = dict(config.load_settings(), use_ai=False, fps=30, crf=28, auto_channel="@x", auto_batch=3, auto_min_sec=5, auto_min_len=3, auto_max_len=30,
          auto_whisper="", auto_fast=False, auto_exclude="", auto_review=True)

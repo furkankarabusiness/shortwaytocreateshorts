@@ -159,7 +159,7 @@ def _text_of(data):
     return re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
 
 
-def ask_json(settings, prompt, schema, timeout=90):
+def ask_json(settings, prompt, schema, timeout=90, parts=None, low_res=False):
     """Structured call. Returns (parsed json, model). Raises GeminiError (kind: quota/key/gone/net/off/other)."""
     if not ai_ready(settings):
         raise GeminiError(0, "Gemini kapalı ya da şu an duraklatıldı.", "off")
@@ -171,7 +171,9 @@ def ask_json(settings, prompt, schema, timeout=90):
             cfg = {"temperature": 0.4, "responseMimeType": "application/json"}
             if use_schema:
                 cfg["responseSchema"] = schema
-            body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": cfg}
+            if low_res:                                    # enough to see what happens, a third of the free allowance
+                cfg["mediaResolution"] = "MEDIA_RESOLUTION_LOW"
+            body = {"contents": [{"role": "user", "parts": [*(parts or []), {"text": prompt}]}], "generationConfig": cfg}
             try:
                 data = _http(f"{_base()}/{m}:generateContent", body, key, timeout)
                 return json.loads(_text_of(data)), m

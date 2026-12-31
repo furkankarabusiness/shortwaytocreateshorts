@@ -101,7 +101,7 @@ st["pending"] = [{"kind": "haftalik", "period": "2026-12-27"}]
 check("manual clips do not count, uploaded and waiting scheduled ones do", auto.quota(st, S, dt.date(2026, 12, 28)) == 1)
 check("next Sunday is a new set", auto.quota(st, S, dt.date(2027, 1, 3)) == 3)
 t, d, tg = auto.build_meta({"title": "Sabah rutinim", "tags": ["shorts", "sabah rutini"], "copy": {"title": "Sabah rutinim nasıl", "desc": "Sabah rutinim\n\n#Shorts #sabah"}}, {"title": "Tam vlog adı"})
-check("meta: no machine-written description, tags passed on", d == "" and tg == ["shorts", "sabah rutini"], (t, d))
+check("meta: no machine-written description, tags passed on", d == "Vlogun tamamı: Tam vlog adı" and tg == ["shorts", "sabah rutini"], (t, d))
 check("title is CAPITAL letters with Turkish dots", t in ("SABAH RUTİNİM", "SABAH RUTİNİM NASIL"), t)
 check("capitals can be switched off", auto.build_meta({"title": "Sabah rutinim"}, {}, upper=False)[0] == "Sabah rutinim")
 
@@ -143,6 +143,7 @@ def spy_render(job, proj, settings, ids):
     _render_seen.append((settings.get("layout"), settings.get("allow_pad"), [dict(c.get("ov") or {}) for c in proj["clips"] if c["id"] in ids]))
     return _real_render(job, proj, settings, ids)
 server.do_render = spy_render
+_real_hear = auto.hear; auto.hear = lambda *a, **k: {}
 toasts = []; auto.toast = lambda t, m: toasts.append((t, m))
 S = dict(config.load_settings(), use_ai=False, fps=30, crf=28, auto_channel="https://www.youtube.com/@x", auto_exclude="özel video",
          auto_batch=3, auto_min_sec=5, auto_min_len=3, auto_max_len=6, auto_gap_days=14, auto_whisper="", auto_fast=False, auto_review=False, auto_teaser=False)
@@ -154,7 +155,7 @@ st = auto.load_state()
 check("'1 deneme klibi' uploads exactly one", r["uploaded"] == 1 and len(rec["meta"]) == 1 and st["uploads"][0]["kind"] == "elle", r)
 m0 = rec["meta"][0]
 check("trial clip: private draft with tags, CAPITAL title, plain hashtags", m0["status"]["privacyStatus"] == "private" and "publishAt" not in m0["status"] and m0["snippet"]["tags"]
-      and m0["snippet"]["title"] == auto.tr_upper(m0["snippet"]["title"]) and m0["snippet"]["description"] == "#vlog #yemek #günlükvlog", m0)
+      and m0["snippet"]["title"] == auto.tr_upper(m0["snippet"]["title"]) and m0["snippet"]["description"].startswith("Vlogun tamamı: ") and m0["snippet"]["description"].endswith("\n\n#vlog #yemek #günlükvlog"), m0)
 check("general Shorts tags are on the uploaded video", "shorts" in [x.lower() for x in m0["snippet"]["tags"]], m0["snippet"]["tags"])
 check("auto mode renders FULL-frame crops: no blur layout, no padding, clip-level blur override removed",
       _render_seen and all(l == "crop" and a is False and all("layout" not in o and "allow_pad" not in o for o in ovs) for l, a, ovs in _render_seen), _render_seen)
@@ -256,6 +257,7 @@ check("channel compare: id links, and unknown handle never blocks",
       youtube_api.wrong_channel("https://www.youtube.com/channel/UC" + "b" * 22, {"channel_id": "UC" + "a" * 22})
       and not youtube_api.wrong_channel("@furkankaramemories", {"handle": ""}))
 
+auto.hear = _real_hear
 # ---------------- 6) speed: small model reads the whole vlog, the accurate one only the chosen seconds
 from app import transcribe
 used_models, sliced = [], []
@@ -278,9 +280,9 @@ p_ = "/tmp/auto_src_fast.mp4"; shutil.copy("/tmp/vlog_src.mp4", p_)
 with open(p_, "ab") as f: f.write(b"\0" * 64)
 auto.fetch = lambda url, settings, *a: p_
 st = auto.load_state(); st["used"] = {}; auto.save_state(st)
-S2 = dict(S, whisper_model="large-v3-turbo", auto_whisper="small")
+S2 = dict(S, whisper_model="large-v3-turbo", auto_whisper="small", clip_whisper="large-v3", listen_turkish=False)
 item = auto.make_one(dict(vs[0], id="fastvideo01"), S2, auto.load_state(), random.Random(1))
-check("whole video with the small model, chosen part with the accurate one", used_models == ["small"] and len(sliced) == 1 and sliced[0][0] == "large-v3-turbo"
+check("whole video with the small model, chosen part with the accurate one", used_models == ["small"] and len(sliced) == 1 and sliced[0][0] == "large-v3"
       and sliced[0][1] <= item["range"][1] - item["range"][0] + 4.5, (used_models, sliced, item["range"]))
 pr = project.open_project(p_); words = [w["w"] for seg in project.load_transcript(pr)["segments"] for w in seg["words"]]
 done_clip = [c for c in pr["clips"] if c.get("versions")][0]
@@ -288,7 +290,7 @@ check("captions use the accurate words, the rough override is gone", "Düzgün" 
 check("each upload reports where the time went", "seçme" in item["took"] and "video" in item["took"] and os.path.exists(item["file"]), item.get("took"))
 used_models.clear(); sliced.clear()
 auto.make_one(dict(vs[0], id="fastvideo02"), dict(S2, auto_whisper=""), auto.load_state(), random.Random(1))
-check("fast mode can be switched off", used_models == ["large-v3-turbo"] and not sliced, (used_models, sliced))
+check("fast mode can be switched off", used_models == ["large-v3-turbo"] and len(sliced) == 1, (used_models, sliced))
 
 print("\nFAILED:" if FAIL else "\nALL PASS", FAIL if FAIL else "")
 sys.exit(1 if FAIL else 0)

@@ -89,3 +89,11 @@ Gerçek Windows'ta, gerçek YouTube'da ve kullanıcının gerçek vlogunda **do�
 - **Tek başına çalışır:** `auto_review=False`, `auto_batch=7`, giriş yoksa klipler `pending`te bekler. Önce en yeni vloglar (`pick_videos`). `brain.judge` zayıf anı eler, video atlanır.
 - Kullanıcının istemedikleri (tekrar ekleme): fragman, döngü, ekran/kapak yazısı, TikTok bölümü, sayfada yüklenen klip listesi.
 - Google uygulaması "Testing" durumunda: giriş 7 günde düşer. Yayınlamak için ana sayfa + gizlilik adresi gerekiyor.
+
+## v0.17.0 (31.12.2026)
+- **Transkript:** `app/listen.py`. Whisper `large-v3` (zaman) + `turkish-sa-asr/bitig-large-v1.0` ct2 (kelime; zaman damgası veremez, 30 sn sınırı) + Gemini ses (son karar). `believable` uydurmayı eler, `align` kelimeleri zamana oturtur. `project.retime` de bunu kullanır.
+- **An seçimi:** `brain.watch` herkese açık vlogu YouTube adresiyle Gemini'ye izletir (gizli/liste dışı olmaz, ücretsiz katman günde 8 saat). Olmazsa YouTube altyazısından seçer.
+- **İzlenmeler:** `app/stats.py` (`veri/auto/izlenme.json`), `/api/auto/top`, günlük görev de bakar. `auto.what_works` en çok izlenen 3 Short'u izletip not çıkarır (`state.lesson`), seçime yön verir.
+- Açıklama: `Vlogun tamamı: <ad>` + kullanıcının sabit metni + konu hashtag'i. `usual_text` sabit metni ayıklar.
+- Google uygulaması 31.12.2026'da **Üretimde**. `docs/` GitHub Pages (tanıtım + gizlilik): silme; izin ya da gönderilen veri değişirse gizlilik sayfasını da güncelle.
+- Kullanıcı "bilinen yer/kişi" vlog serisi istemiyor. Çalışma konusu yalnızca Shorts; uzun video istatistiği kaynak seçmek için.

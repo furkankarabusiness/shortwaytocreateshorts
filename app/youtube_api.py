@@ -225,9 +225,19 @@ def recent_uploads(limit=50):
     playlist = (((ch[0] if ch else {}).get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
     if not playlist:
         return []
-    items = get(f"playlistItems?part=contentDetails&maxResults={min(50, limit)}&playlistId={playlist}")
-    ids = [x["contentDetails"]["videoId"] for x in items]
-    return get("videos?part=snippet,status,statistics,contentDetails&id=" + ",".join(ids)) if ids else []
+    ids, page = [], ""
+    while len(ids) < limit:
+        with _api("GET", _base() + f"/youtube/v3/playlistItems?part=contentDetails&maxResults={min(50, limit - len(ids))}"
+                                   f"&playlistId={playlist}" + (f"&pageToken={page}" if page else "")) as r:
+            d = json.load(r)
+        ids += [x["contentDetails"]["videoId"] for x in d.get("items") or []]
+        page = d.get("nextPageToken")
+        if not page or not d.get("items"):
+            break
+    out = []
+    for k in range(0, len(ids), 50):
+        out += get("videos?part=snippet,status,statistics,contentDetails&id=" + ",".join(ids[k:k + 50]))
+    return out
 
 
 def upload(path, title, description, tags, privacy="private", progress=None, publish_at=None):

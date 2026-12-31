@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import winsys
 winsys.quiet_console()            # desktop icon (pythonw): give prints somewhere to go before anything else loads
 from . import tags as tags_mod
-from . import __version__, auto, brain, winsys, youtube_api, bridge, captions, clips as clips_mod, config, copytext, gemini, jobs, localai, media, plan, project, reframe, render, revise, transcribe, updater, ytdl
+from . import __version__, auto, brain, winsys, youtube_api, bridge, captions, clips as clips_mod, config, copytext, gemini, jobs, listen, localai, media, plan, project, reframe, render, revise, stats, transcribe, updater, ytdl
 from .common import Cancelled, clean_path, read_json, safe_name, tr_upper
 
 STATE = {"project": None, "port": 8765}
@@ -28,7 +28,7 @@ INT_KEYS = {"clip_count": (1, 20), "min_len": (5, 170), "max_len": (10, 180), "f
             "auto_batch": (1, 21), "auto_min_sec": (60, 7200), "auto_min_len": (10, 60),
             "auto_max_len": (15, 90), "auto_gap_days": (0, 120)}
 BOOL_KEYS = {"dynamic_zoom", "allow_pad", "ai_fix_text", "use_ai", "auto_clear_old", "tag_auto", "title_upper", "auto_fast", "auto_publish", "auto_review"}
-CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo"}, "language": {"tr", "en", "auto"},
+CHOICES = {"whisper_model": {"small", "medium", "large-v3-turbo", "large-v3"}, "language": {"tr", "en", "auto"},
            "layout": {"crop", "blur"}, "yt_cookies": {"auto", "off", "firefox", "edge", "chrome", "brave"}, "closeness": {"uzak", "orta", "yakin"}, "caption_style": {"vurgulu", "sade", "kutulu", "kalin", "kalin_sari", "minimal", "altin", "kapali"}}
 
 
@@ -174,6 +174,27 @@ def pick_dir():
 
 
 # ----------------------------------------------------------------------------- jobs
+def hear_clips(job, proj, found, settings, wav):
+    """{index: text} of the clips Gemini listened to. Stops at the first refusal (quota, no internet)."""
+    out = {}
+    if not Path(wav).exists():
+        return out
+    audio = transcribe.load_wav(wav)
+    for i, c in enumerate(found):
+        if job.cancelled():
+            raise Cancelled()
+        job.update(f"Klipler dinleniyor, altyazılar düzeltiliyor ({i + 1}/{len(found)})...", 0.95)
+        draft = project.clip_text(proj, c, settings)
+        try:
+            text, _ = listen.ask_gemini(settings, audio[int(c["start"] * listen.SR):int(c["end"] * listen.SR)], [draft], proj.get("name", ""))
+        except Exception as e:
+            print("[dinleme]", e.__class__.__name__, str(e)[:120])
+            break
+        if text and listen.believable(text, [draft]):
+            out[i] = text
+    return out
+
+
 def do_analyze(job, proj, settings):
     d = project.proj_dir(proj)
     wav = d / "audio.wav"
@@ -200,8 +221,10 @@ def do_analyze(job, proj, settings):
     if found and settings.get("ai_fix_text", True) and gemini.ai_ready(settings):
         job.update("Altyazıdaki yanlış kelimeler düzeltiliyor...", 0.95)
         try:
-            items = [{"id": i, "text": project.clip_text(proj, c, settings)} for i, c in enumerate(found)]
-            fixed = clips_mod.fix_texts(settings, [x for x in items if x["text"].strip()])
+            fixed = hear_clips(job, proj, found, settings, wav)
+            items = [{"id": i, "text": project.clip_text(proj, c, settings)} for i, c in enumerate(found) if i not in fixed]
+            if items:                                    # the ones it could not listen to: at least the text is checked
+                fixed.update(clips_mod.fix_texts(settings, [x for x in items if x["text"].strip()]))
             for i, t in fixed.items():
                 found[i]["text_override"] = t
             if fixed:
@@ -701,6 +724,10 @@ class Handler(BaseHTTPRequestHandler):
                                        "presets": captions.PRESETS,
                                        "cap_styles": captions.STYLES,
                                        "busy": bool(jobs.running())})
+            if p == "/api/auto/top":                     # view counts, asked again every 10 minutes at most
+                d = stats.refresh()
+                return self._json({"shorts": [{k: r.get(k) for k in ("id", "title", "views", "likes", "new")} for r in d["shorts"][:10]],
+                                   "at": d["at"], "total": len(d["shorts"]), "error": d.get("error", "")})
             if p.startswith("/api/job/"):
                 j = jobs.get(p.rsplit("/", 1)[1])
                 return self._json(j.to_dict()) if j else self._err("İş bulunamadı.", 404)

@@ -6,7 +6,7 @@ import numpy as np
 
 from .common import Cancelled, mmss
 
-MODEL_LABELS = {"small": "small", "medium": "medium", "large-v3-turbo": "large-v3-turbo"}
+MODEL_LABELS = {"small": "small", "medium": "medium", "large-v3-turbo": "large-v3-turbo", "large-v3": "large-v3"}
 
 
 def load_wav(path):
@@ -45,6 +45,7 @@ def transcribe(wav, duration, settings, progress, cancel):
         vad_filter=True,
         vad_parameters=dict(min_silence_duration_ms=500),
         condition_on_previous_text=False,
+        hallucination_silence_threshold=2.0,              # no invented sentences over music and silence
     )
     hints = (settings.get("hints") or "").strip().replace("\n", ", ")
     if hints:

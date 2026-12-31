@@ -269,7 +269,7 @@ footer{max-width:1060px;margin:0 auto;padding:0 20px 40px;text-align:center}
         <div><label>En kısa klip (sn)</label><input type="number" data-k="min_len" min="5" max="170"></div>
         <div><label>En uzun klip (sn)</label><input type="number" data-k="max_len" min="10" max="180"></div>
         <div><label>Konuşma dili</label><select data-k="language"><option value="tr">Türkçe</option><option value="en">İngilizce</option><option value="auto">Otomatik</option></select></div>
-        <div><label>Yazıya dökme kalitesi</label><select data-k="whisper_model"><option value="small">Hızlı (small, daha çok hata yapar)</option><option value="medium">Dengeli (medium)</option><option value="large-v3-turbo">En iyi (~1,5 GB iner)</option></select></div>
+        <div><label>Yazıya dökme kalitesi</label><select data-k="whisper_model"><option value="small">Hızlı (small, daha çok hata yapar)</option><option value="medium">Dengeli (medium)</option><option value="large-v3-turbo">En iyi (~1,5 GB iner)</option><option value="large-v3">En titiz (large-v3, daha yavaş)</option></select></div>
       </div>
       <details class="sub" open>
         <summary>Altyazı stili</summary>
@@ -1092,10 +1092,17 @@ async function loadAuto(){
   renderTop(o);
   if(o.job&&autoWatched!==o.job&&curJob!==o.job) watchAuto(o.job);
 }
-// only the most watched Shorts: the uploaded ones are already listed in Studio
-function renderTop(o){ const t=o.top||[];
-  $('#autolist').innerHTML=(o.pending?`<div class="note">${o.pending} klip hazır, YouTube'a yüklenmeyi bekliyor.</div>`:'')
-    +(t.length?`<h4 class="hh">En çok izlenen Shorts'ların</h4><ul>${t.map(x=>`<li><div class="ht">${esc(x.title)}<span>${esc(x.views)} izlenme</span></div></li>`).join('')}</ul>`:''); }
+// most watched Shorts: opens and closes, asks YouTube again every 10 minutes while the page is open
+let topOpen=false, topAt=0, topData=null, topPend=0;
+function drawTop(){ const d=topData, t=(d&&d.shorts)||[];
+  $('#autolist').innerHTML=(topPend?`<div class="note">${topPend} klip hazır, YouTube'a yüklenmeyi bekliyor.</div>`:'')
+    +(t.length?`<details class="sub" id="topbox"${topOpen?' open':''}><summary>En çok izlenen Shorts'ların <b>${esc(d.total||t.length)}</b></summary><ul>${t.map(x=>`<li><div class="ht"><a href="https://www.youtube.com/shorts/${esc(x.id)}" target="_blank" rel="noopener">${esc(x.title)}</a><span>${esc(x.views)} izlenme${x.new?` (+${esc(x.new)})`:''}</span></div></li>`).join('')}</ul>
+      <div class="note">${d.error?'Şu an YouTube\'a sorulamadı, son bilinen sayılar. ':''}Son bakış: ${d.at?new Date(d.at*1000).toLocaleString('tr-TR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'henüz yok'}. Yeni klipler bunlara göre seçilir.</div></details>`:''); }
+async function renderTop(o){ topPend=o?o.pending:topPend; if(o&&!topData&&(o.top||[]).length) topData={shorts:o.top.map(x=>Object.assign({id:''},x)),at:0}; drawTop();
+  if(Date.now()-topAt<600000||(o&&!o.signed_in)) return; topAt=Date.now();
+  try{ const d=await api('/api/auto/top'); if(d.shorts.length) topData=d; drawTop(); }catch(e){ topAt=Date.now()-540000; } }
+$('#autolist').addEventListener('toggle',e=>{ if(e.target.id==='topbox') topOpen=e.target.open; },true);
+setInterval(()=>{ if(!document.hidden&&topAt) renderTop(); },60000);
 function watchAuto(id){ autoWatched=id; watch(id,j=>{ const r=j.result||{};
   if(r.would){ $('#autores').innerHTML=`<b>Kanalda ${r.videos} uzun video bulundu, ${r.excluded} tanesi hariç.</b><br>Seçilecek örnek: ${r.would.map(esc).join(' · ')}`+(r.left_out.length?`<br><b>Hariç:</b> ${r.left_out.map(esc).join(' · ')}`:''); }
   else if(r.times){ $('#autores').textContent=r.uploaded+(r.times.length?' klip yüklendi ve planlandı: '+r.times.join(', '):' klip gizli yüklendi; paylaşımı sen yapacaksın')+(r.limit?'. YouTube günlük sınırı doldu; kalanlar listede duruyor.':'')+((r.failures||[]).length?' Sorun: '+r.failures[0]:''); }

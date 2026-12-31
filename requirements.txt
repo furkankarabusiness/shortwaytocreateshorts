@@ -1,4 +1,6 @@
 faster-whisper>=1.1.0
+av<19
+huggingface_hub>=0.23
 opencv-python-headless>=4.9,<5
 numpy>=1.26
 Pillow>=10.0

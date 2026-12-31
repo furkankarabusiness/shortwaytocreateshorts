@@ -89,6 +89,10 @@ def retime(words, new_tokens):
     n1, n2 = len(words), len(new_tokens)
     if n1 == n2:
         return [{"w": t, "s": w["s"], "e": w["e"]} for t, w in zip(new_tokens, words)]
+    from .listen import align, core
+    same = {core(w["w"]) for w in words} & {core(t) for t in new_tokens}
+    if len(same) >= 0.3 * min(n1, n2):                    # mostly the same speech: every known word keeps its own time
+        return align(words, new_tokens)
 
     def pos(x):
         i = min(int(x), n1 - 1)

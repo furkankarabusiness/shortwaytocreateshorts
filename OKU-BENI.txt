@@ -262,3 +262,9 @@ SURUM 0.16.1
 
 SURUM 0.16.2
 - Gemini yavas kalirsa baska modelle ve biraz bekleyerek yeniden sorulur, etiketler konusuz kalmaz.
+
+SURUM 0.17.0
+- Transkript uc asamali: Whisper large-v3 kelimelerin zamanini, yalnizca Turkce egitilmis ucretsiz bir model (Bitig, Apache-2.0) kelimeleri yazar, Gemini sesi dinleyip son halini verir. Ilk calismada modeller indirilir (birkac GB, bir kez).
+- Klip anlarini Gemini vlogu izleyip dinleyerek secer (herkese acik videolar, ucretsiz).
+- En cok izlenen Shorts'lar acilir kapanir; sayilar sayfa acikken 10 dakikada bir, ayrica her gun yenilenir. Yeni klipler bunlara gore secilir.
+- Aciklamanin basinda vlogun adi, sonunda konu hashtag'i var.

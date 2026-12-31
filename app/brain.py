@@ -73,11 +73,11 @@ def topic_tags(text, title="", most=3):
     return [lst[i] for i in range(12) for lst in lists if i < len(lst)]
 
 
-def _ask(settings, prompt, schema):
+def _ask(settings, prompt, schema, **more):
     """Nobody is there to press again on a Sunday: a busy or unreachable Gemini gets two more chances."""
     for wait in (15, 45, 0):
         try:
-            return gemini.ask_json(settings, prompt, schema, timeout=75)[0]
+            return gemini.ask_json(settings, prompt, schema, **{"timeout": 75, **more})[0]
         except gemini.GeminiError as e:
             if not wait or e.kind in ("key", "quota", "gone", "off"):
                 raise
@@ -89,12 +89,13 @@ _ORDER = {"type": "OBJECT", "required": ["items"], "properties": {"items": {"typ
         "id": {"type": "INTEGER"}, "score": {"type": "INTEGER"}, "clear": {"type": "BOOLEAN"}, "why": {"type": "STRING"}}}}}}
 
 
-def judge(settings, texts, video_title=""):
+def judge(settings, texts, video_title="", what=()):
     """A second, strict look at the moments that were picked. -> {index: score 1-10} of the ones a stranger understands,
     or None when there is no AI to ask."""
     if not texts or not gemini.ai_ready(settings):
         return None
-    lines = "\n\n".join(f"[{i}] {t[:1500]}" for i, t in enumerate(texts))
+    seen = lambda i: f"\n(Videoda olan: {what[i]})" if i < len(what) and what[i] else ""
+    lines = "\n\n".join(f"[{i}] {t[:1500]}{seen(i)}" for i, t in enumerate(texts))
     prompt = (
         "Sen sert bir YouTube Shorts editörüsün. Aşağıda bir Türkçe günlük vlogdan seçilmiş klip adaylarının konuşma metinleri var"
         + (f" (vlogun adı: {video_title})" if video_title else "") + ". Metinler otomatik yazıldı, küçük yazım hatalarını önemseme.\n"
@@ -117,11 +118,82 @@ def judge(settings, texts, video_title=""):
     return out
 
 
+def video_part(video_id):
+    return {"file_data": {"file_uri": f"https://www.youtube.com/watch?v={video_id}"}}
+
+
+def _clock(text):
+    """'1:02:03', '12:34' or 754.5 -> seconds."""
+    try:
+        t = 0.0
+        for p in str(text).strip().split(":"):
+            t = t * 60 + float(p)
+        return t
+    except ValueError:
+        return None
+
+
+_WATCH = {"type": "OBJECT", "required": ["clips"], "properties": {"clips": {"type": "ARRAY", "items": {
+    "type": "OBJECT", "required": ["start", "end", "title", "score", "what"], "properties": {
+        "start": {"type": "STRING"}, "end": {"type": "STRING"}, "what": {"type": "STRING"}, "why": {"type": "STRING"},
+        "title": {"type": "STRING"}, "score": {"type": "INTEGER"}}}}}}
+
+
+def watch(settings, video_id, title, duration, n, min_len, max_len, lesson="", used=()):
+    """Gemini watches the public vlog itself (picture and sound, free) and names its best moments.
+    -> [{start, end, title, score, reason}] in seconds, best first; None when there is no AI."""
+    if not gemini.ai_ready(settings):
+        return None
+    clock = lambda s: f"{int(s) // 60:02d}:{int(s) % 60:02d}"
+    prompt = (
+        f"Bu Türkçe günlük vlogu ('{title}', {clock(duration)}) baştan sona İZLE ve DİNLE. Sen YouTube Shorts kurgucususun. "
+        f"Vlogdan tek başına izlenecek EN İYİ {n} anı seç; yeterince iyi an yoksa daha az ver.\n"
+        "İyi an nedir: bir OLAY, bir TEPKİ, komik bir durum, içten bir itiraf ya da net bir fikir; bir başı ve bir sonucu var. "
+        "Görüntüde bir şey oluyorsa (yüz ifadesi, şaşkınlık, düşme, yemek, hayvan, araç) daha değerli.\n"
+        "Seçme: selamlama, 'şimdi şunu yapacağım', yol ve geçiş görüntüsü, ne anlatıldığı belirsiz konuşma, müzikli montaj, "
+        "sessiz bölüm, önemsiz ayrıntı (burnumda bir şey var, ışık kötü).\n"
+        f"- Her an {min_len:.0f}-{max_len:.0f} saniye. İlk cümle merak uyandıran yerden başlasın, cümle ortasında başlama ve bitirme.\n"
+        "- Kanalı hiç bilmeyen biri ilk 3 saniyede konuyu anlasın.\n"
+        "- start, end: DAKİKA:SANİYE (örn. 04:37), videodaki gerçek zaman.\n"
+        "- what: o anda ne oluyor ve ne anlatılıyor, 1-2 düz cümle.\n"
+        "- title: konuyu somut söyleyen, konuşma dilinde kısa başlık (örn. 'Nasıl işsiz kaldım?', '3 plaka neden kalkmadı').\n"
+        "- score: 1-10, dürüst ol; 8 ve üstü gerçekten durup izletecek anlar.\n"
+        + (f"\nBu kanalda ne tuttu (yön versin, birebir kopyalama):\n{lesson}\n" if lesson else "")
+        + ("\nBu aralıklar daha önce kullanıldı, seçme: " + ", ".join(f"{clock(a)}-{clock(b)}" for a, b in used) + "\n" if used else ""))
+    obj = _ask(settings, prompt, _WATCH, parts=[video_part(video_id)], low_res=True, timeout=300)
+    out = []
+    for it in (obj or {}).get("clips") or []:
+        a, b = _clock(it.get("start")), _clock(it.get("end"))
+        if a is None or b is None or not 0 <= a < b <= duration + 5 or b - a < 5:
+            continue
+        out.append({"start": a, "end": min(b, duration), "title": it.get("title") or "", "score": it.get("score") or 5,
+                    "reason": str(it.get("what") or "")[:400]})
+    return sorted(out, key=lambda x: -int(x["score"]))
+
+
+_LESSON = {"type": "OBJECT", "required": ["lesson"], "properties": {"lesson": {"type": "STRING"}}}
+
+
+def study(settings, best, weak=()):
+    """Watches the channel's most watched Shorts and writes down, briefly, what they have in common."""
+    if not best or not gemini.ai_ready(settings):
+        return ""
+    row = lambda r: f"- {r['title']}: {r['views']} izlenme, {r['likes']} beğeni, {r['age']:.0f} günlük, {r.get('sec', 0)} sn"
+    prompt = (
+        "Ekteki videolar küçük bir Türkçe vlog kanalının EN ÇOK izlenen Shorts'ları (sırayla):\n" + "\n".join(row(r) for r in best[:3])
+        + ("\n\nEn az izlenenler (yalnızca başlık):\n" + "\n".join(row(r) for r in weak) if weak else "")
+        + "\n\nVideoları izle. Yeni klip seçecek kişiye en çok 6 kısa madde yaz (lesson): hangi KONULAR, nasıl bir AÇILIŞ, hangi duygu ve "
+          "tempo, ne uzunluk izlenmiş; en az izlenenlerden farkı ne? Videoda gerçekten gördüğünü yaz. Sayılar küçük, kesin konuşma; "
+          "bir şey belli değilse yazma.")
+    obj = _ask(settings, prompt, _LESSON, parts=[video_part(r["id"]) for r in best[:3]], low_res=True, timeout=240)
+    return str((obj or {}).get("lesson") or "").strip()[:1500]
+
+
 _PACK = {"type": "OBJECT", "required": ["topic", "title", "tags"], "properties": {
-    "topic": {"type": "STRING"}, "title": {"type": "STRING"}, "tags": {"type": "ARRAY", "items": {"type": "STRING"}}}}
+    "topic": {"type": "STRING"}, "title": {"type": "STRING"}, "hashtag": {"type": "STRING"}, "tags": {"type": "ARRAY", "items": {"type": "STRING"}}}}
 
 
-def package(settings, text, video_title="", learned=None, top=()):
+def package(settings, text, video_title="", learned=None, top=(), about=""):
     """Title and tags for one finished short -> {"topic", "title", "tags"}; None when there is no AI to ask."""
     if not text.strip() or not gemini.ai_ready(settings):
         return None
@@ -130,7 +202,8 @@ def package(settings, text, video_title="", learned=None, top=()):
     added, bad = ", ".join((ln.get("added") or [])[-40:]), ", ".join((ln.get("bad") or [])[-60:])
     prompt = (
         "Türkçe günlük vlog kanalı için bir YouTube Shorts klibine başlık ve etiket yaz.\n\n"
-        f"Klibin alındığı vlog: {video_title}\nKlipteki konuşma: {text[:2500]}\n\n"
+        f"Klibin alındığı vlog: {video_title}\nKlipteki konuşma: {text[:2500]}\n"
+        + (f"Klipte olan: {about}\n" if about else "") + "\n"
         "ÖNCE konuyu bul (topic): klip NEYLE ilgili? 2-6 kelime (örn. 'iş görüşmesinden ret almak', 'Nissan 350Z görmek').\n\n"
         "BAŞLIK (title):\n"
         "- Konuyu SOMUT bir kelimeyle söylesin (ne, kim, nerede), yanında duygu, espri ya da merak olsun. 2-7 kelime, en çok 45 karakter.\n"
@@ -140,6 +213,7 @@ def package(settings, text, video_title="", learned=None, top=()):
         "'Bir hafta yoktuk özlemedin mi'.\n"
         + (f"- Kanal sahibi önceki önerileri şöyle düzeltti, onun tarzını öğren:\n{pairs}\n" if pairs else "")
         + (("- Kanalda en çok izlenenler: " + "; ".join(x.get("title", "") for x in top) + "\n") if top else "") +
+        "\nHASHTAG (hashtag): konuyu anlatan TEK, yaygın, bitişik yazılan kelime (örn. işgörüşmesi, nissan350z, kedi, deadlift). # koyma.\n"
         "\nETİKETLER (tags), 6-14 tane (konu darsa az yaz, sayıyı doldurmak için uydurma; gerisini araç tamamlıyor):\n"
         "- Her etiket, bu KONUYU merak eden birinin YouTube arama kutusuna yazacağı bir şey olsun: 1-4 kelimelik isimler "
         "(örn. konu 350Z ise: nissan 350z, 350z, nissan 350z türkiye, spor araba, araba tutkusu; konu iş görüşmesi ise: iş görüşmesi, "
@@ -154,6 +228,7 @@ def package(settings, text, video_title="", learned=None, top=()):
     obj = _ask(settings, prompt, _PACK)
     title = " ".join(str((obj or {}).get("title") or "").split()).strip(" .\"'“”")
     return {"topic": str((obj or {}).get("topic") or "").strip()[:80], "title": title[:70],
+            "hashtag": re.sub(r"\W", "", tr_lower(str((obj or {}).get("hashtag") or "")))[:24],
             "tags": clean_tags((obj or {}).get("tags"), ln.get("bad") or ())[:18]}
 
 

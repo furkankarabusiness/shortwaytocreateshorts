@@ -167,6 +167,7 @@ DEFAULTS = {
     "auto_hook_title": "hic",      # big title on the first seconds: "hic" (user disliked it), "yarisi", "hep"
     "auto_review": False,          # True: keep new shorts on this computer until the user approves them in the app
     "loudnorm": True,              # bring every short to the same loudness
+    "clip_whisper": "large-v3",    # automatic mode: only the chosen seconds, with the most accurate model
     "auto_batch": 7,               # automatic mode: shorts made every Sunday (one a day)
     "auto_time": "09:00",          # automatic mode: what time the computer starts working
     "auto_min_sec": 180,           # automatic mode: source videos shorter than this are ignored

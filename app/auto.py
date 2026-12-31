@@ -22,7 +22,7 @@ import uuid
 import wave
 from collections import Counter
 
-from . import brain, clips as clips_mod, config, fast, gemini, media, project, sound, tags as tags_mod, transcribe, winsys, youtube_api
+from . import brain, clips as clips_mod, config, fast, gemini, listen, media, project, sound, stats, tags as tags_mod, transcribe, winsys, youtube_api
 from .common import Cancelled, read_json, tr_upper, write_json
 
 
@@ -299,7 +299,16 @@ def topic_hashtags(title, sentences=()):
     return [t for _, t in sorted(scored, key=lambda x: -x[0])[:2]]
 
 
-def build_meta(c, source, sentences=(), upper=True, desc="", hashtags="", base_tags=(), title=""):
+FROM_VLOG = "Vlogun tamamı:"
+
+
+def usual_text(desc):
+    """The channel's own standing text, without what changes from Short to Short (vlog name, hashtags)."""
+    lines = [l for l in (desc or "").splitlines() if not l.strip().startswith(FROM_VLOG)]
+    return re.sub(r"(?:\s*#\w+)+\s*$", "", "\n".join(lines)).strip()
+
+
+def build_meta(c, source, sentences=(), upper=True, desc="", hashtags="", base_tags=(), title="", mark=""):
     """Title from the clip; description = the channel's usual text plus a few hashtags (nothing machine-written);
     tags = the channel's usual tags first, then the clip's own, within YouTube's 500 characters."""
     title = _clean_title(title) or pick_title(c, sentences)
@@ -311,10 +320,10 @@ def build_meta(c, source, sentences=(), upper=True, desc="", hashtags="", base_t
         if h and "#" + h not in marks:
             marks.append("#" + h)
     # only three hashtags show above the title: the first of the user's, then what this clip is about, then the rest
-    found = [t for t in topic_hashtags(title, sentences) if t not in marks]
-    marks = (marks[:1] + found + marks[1:])[:3]
-    plain = re.sub(r"(?:\s*#\w+)+\s*$", "", desc or "").strip()      # the channel's usual text may already end with hashtags
-    text = "\n\n".join(x for x in (plain, " ".join(marks)) if x)
+    found = ["#" + mark] if len(mark) > 2 else topic_hashtags(title, sentences)
+    marks = (marks[:1] + [t for t in found if t not in marks] + marks[1:])[:3]
+    whole = f"{FROM_VLOG} {source['title']}" if source.get("title") else ""      # links are not clickable under Shorts, the name is searchable
+    text = "\n\n".join(x for x in (whole, usual_text(desc), " ".join(marks)) if x)
     tags = list(base_tags)
     seen = {_fold(t) for t in tags}
     for t in c.get("tags") or []:
@@ -332,7 +341,7 @@ def channel_profile(items, now=None):
     recent = public[:30]
     desc, base = "", []
     if len(recent) >= 3:
-        texts = Counter(t for t in ((v.get("snippet") or {}).get("description", "").strip() for v in recent) if t)
+        texts = Counter(t for t in (usual_text((v.get("snippet") or {}).get("description", "")) for v in recent) if t)
         if texts:
             top, n = texts.most_common(1)[0]
             desc = top if n >= max(3, 0.3 * len(recent)) else ""
@@ -469,7 +478,7 @@ def _best(cands, segments, s, video_title):
     words = clips_mod.flat_words({"segments": segments})
     texts = [" ".join(w["w"] for w in words if c["start"] <= (w["s"] + w["e"]) / 2 < c["end"]) for c in cands]
     try:
-        marks = brain.judge(s, texts, video_title)
+        marks = brain.judge(s, texts, video_title, [c.get("reason", "") if c.get("seen") else "" for c in cands])
     except Exception as e:
         log(f"  ikinci bakış yapılamadı ({e.__class__.__name__}: {str(e)[:100]})")
         marks = None
@@ -487,8 +496,21 @@ def _from_captions(source, s, st, job):
     if meta["duration"] < float(s.get("auto_min_sec", 180)):
         raise Skip("video çok kısa")
     rough = {"language": "tr", "model": "youtube", "segments": meta["segments"]}
-    found, _ = clips_mod.choose(rough, meta["duration"], s, None, lambda m, f: None)
-    cands = [c for c in sorted(found, key=lambda c: -c.get("score", 0)) if not _overlaps(c, st["used"].get(source["id"], []))]
+    used, found = st["used"].get(source["id"], []), []
+    try:
+        job.update("Gemini vlogu izliyor, en iyi anları arıyor", 0.05)
+        lo, hi = float(s["min_len"]), float(s["max_len"])
+        items = brain.watch(s, meta["id"], source["title"], meta["duration"], 6, lo, hi, s.get("lesson", ""), used)
+        if items:
+            found = clips_mod.build_clips(items, clips_mod.flat_words(rough), meta["duration"], lo, hi, 6)
+            for c in found:
+                c["seen"] = True
+        log(f"  vlog izlendi: {len(items or [])} an, {len(found)} uygun")
+    except Exception as e:
+        log(f"  vlog izlenemedi ({e.__class__.__name__}: {str(e)[:140]}), altyazıdan seçiliyor")
+    if not found:
+        found, _ = clips_mod.choose(rough, meta["duration"], s, None, lambda m, f: None)
+    cands = [c for c in sorted(found, key=lambda c: -c.get("score", 0)) if not _overlaps(c, used)]
     if not cands:
         raise fast.NoCaptions("altyazıdan uygun an çıkmadı")
     c = _best(cands, meta["segments"], s, source["title"])
@@ -498,7 +520,25 @@ def _from_captions(source, s, st, job):
         raise Cancelled()
     job.update("yalnızca seçilen bölüm indiriliyor", 0.08)
     path = fast.section(meta, a, b, job.cancelled)
-    return path, a, (c["start"] - a, c["end"] - a)
+    return path, a, (c["start"] - a, c["end"] - a, c)
+
+
+def what_works(settings, st, ctx, now=None):
+    """The most watched Shorts now, and what they have in common (watched again when the best three change, or after 10 days)."""
+    best, weak = stats.lesson_input(stats.refresh())
+    if not best:
+        return {}
+    old, key = st.get("lesson") or {}, ",".join(r["id"] for r in best[:3])
+    now = now or time.time()
+    if old.get("key") != key or now - old.get("at", 0) > 10 * 86400:
+        try:
+            text = brain.study(settings, best, weak)
+            if text:
+                old = {"key": key, "at": now, "text": text}
+                st["lesson"], _ = old, log("  en çok izlenen Shorts'lar izlendi, notlar yenilendi")
+        except Exception as e:
+            log(f"  en çok izlenenler incelenemedi ({e.__class__.__name__}: {str(e)[:120]})")
+    return {"top": [{"title": r["title"], "views": r["views"]} for r in best], "lesson": old.get("text", "")}
 
 
 def make_one(source, settings, st, rng, job=None, ctx=None):
@@ -514,7 +554,10 @@ def make_one(source, settings, st, rng, job=None, ctx=None):
     if ctx.get("top"):                                      # learn from what was watched (used by the AI picker)
         s["notes"] = (str(s.get("notes", "")) + "\nKanalda en çok izlenen Shorts başlıkları: "
                       + "; ".join(x["title"] for x in ctx["top"]) + ". Bu tarz konu ve açılışları öncele.").strip()
-    path, offset, rough, way = None, 0.0, None, ""
+        s["lesson"] = "\n".join([ctx.get("lesson") or ""] + [f"- {x['title']}: {x['views']} izlenme" for x in ctx["top"]]).strip()
+        if ctx.get("lesson"):
+            s["notes"] += "\nBu kanalda ne tuttu:\n" + ctx["lesson"]
+    path, offset, rough, way, info = None, 0.0, None, "", {}
     if settings.get("auto_fast", True):
         try:
             path, offset, rough = _from_captions(source, s, st, job)
@@ -538,20 +581,23 @@ def make_one(source, settings, st, rng, job=None, ctx=None):
     full = s.get("whisper_model")
     have_full = proj.get("transcript_sig") == project.transcript_sig(s)
     quick = settings.get("auto_whisper", "small")
+    if rough:                                               # the moment is known: hear it properly, nothing to choose any more
+        proj["clips"] = []
+        project.save_transcript(proj, {"language": "tr", "model": "bölüm", "segments": []}, project.transcript_sig(s))
+        info = hear(proj, max(0.0, rough[0] - 6.0), min(float(proj["duration"]), rough[1] + 9.0), s, source["title"], job)
     if rough is None and quick and quick != full and not have_full:   # the whole vlog with the small model (much faster) ...
         s = dict(s, whisper_model=quick)
-    server.do_analyze(job, proj, s)
+    if rough is None:
+        server.do_analyze(job, proj, s)
     t2 = time.time()
     used = [[a - offset, b - offset] for a, b in st["used"].get(source["id"], [])]
     cands = [c for c in sorted(proj["clips"], key=lambda c: -c.get("score", 0)) if not _overlaps(c, used)]
-    if rough:                                               # the clip that matches the moment picked from the captions
-        cands.sort(key=lambda c: -max(0.0, min(c["end"], rough[1]) - max(c["start"], rough[0])))
     if not cands and rough:
         sn = clips_mod.snap(clips_mod.flat_words(project.load_transcript(proj)), rough[0], rough[1], proj["duration"],
                             float(s["min_len"]) * 0.7, float(s["max_len"]))
         if sn and not _overlaps({"start": sn[0], "end": sn[1]}, used):
-            c = {"id": proj["next_id"], "start": sn[0], "end": sn[1], "title": "", "description": "", "hook": "",
-                 "cover_at": None, "reason": "altyazıdan seçildi", "score": 5, "include": True, "text_override": None}
+            c = {"id": proj["next_id"], "start": sn[0], "end": sn[1], "title": rough[2].get("title") or "", "description": "", "hook": "",
+                 "cover_at": None, "reason": rough[2].get("reason") or "altyazıdan seçildi", "score": 5, "include": True, "text_override": None}
             proj["next_id"] += 1
             proj["clips"].append(c)
             cands = [c]
@@ -561,9 +607,9 @@ def make_one(source, settings, st, rng, job=None, ctx=None):
     for k in ("layout", "allow_pad"):                       # an AI/clip-level override must not bring the blur back
         (c.get("ov") or {}).pop(k, None)
     ids = {c["id"]}
-    if s.get("whisper_model") != full:                 # ... and only the chosen seconds with the accurate one
+    if rough is None:                                  # ... and the chosen seconds with everything we have
         try:
-            refine(proj, c, s, full, job)
+            info = refine(proj, c, s, source["title"], job)
         except Cancelled:
             raise
         except Exception as e:                        # better rough captions than no clip
@@ -586,7 +632,8 @@ def make_one(source, settings, st, rng, job=None, ctx=None):
     pack = None
     try:
         pack = brain.package(s, " ".join(w["w"] for w in project.clip_words(proj, c, project.effective(s, c))),
-                             source["title"], learned, ctx.get("top") or ())
+                             source["title"], learned, ctx.get("top") or (),
+                             " ".join(x for x in (info.get("about"), c.get("reason") if rough and rough[2].get("seen") else "") if x))
     except Exception as e:
         log(f"  başlık/etiket yapay zekaya sorulamadı ({e.__class__.__name__}: {str(e)[:100]}), konu listesinden yazılıyor")
     said = " ".join(sents)
@@ -595,7 +642,8 @@ def make_one(source, settings, st, rng, job=None, ctx=None):
         c["title"] = sents[0]
     title, desc, _ = build_meta(c, source, sents, upper=s.get("title_upper", True),
                                 desc=str(s.get("auto_desc") or "").strip() or ctx.get("desc", ""),
-                                hashtags=s.get("auto_hashtags", ""), title=(pack or {}).get("title") or (c.get("title") if gemini.ai_ready(s) else ""))
+                                hashtags=s.get("auto_hashtags", ""), title=(pack or {}).get("title") or (c.get("title") if gemini.ai_ready(s) else ""),
+                                mark=(pack or {}).get("hashtag") or "")
     tags = brain.tag_list(own, ctx.get("tags") or (), s.get("tag_general", ""), s.get("tag_fill", ""), learned.get("bad") or ())
     c["tags"], c["title"] = tags, title
     project.save(proj)
@@ -604,7 +652,7 @@ def make_one(source, settings, st, rng, job=None, ctx=None):
     if way:
         took = f"{way} · {took}"
     log(f"  süre: {took}")
-    return {"took": took, "hook_title": False, "edit": "", "topic": (pack or {}).get("topic", ""), "file": str(out), "title": title, "desc": desc, "tags": tags,
+    return {"took": took, "hook_title": False, "edit": "", "topic": (pack or {}).get("topic", ""), "heard": info, "file": str(out), "title": title, "desc": desc, "tags": tags,
             "range": [round(c["start"] + offset, 2), round(c["end"] + offset, 2)],
             "source_id": source["id"], "source_title": source["title"]}
 
@@ -627,11 +675,23 @@ def _dur(sec):
     return f"{sec / 60:.1f} dk" if sec >= 90 else f"{int(round(sec))} sn"
 
 
-def refine(proj, c, s, model, job=None):
-    """Transcribe just the chosen seconds again with the accurate model, so captions and title are right."""
+def refine(proj, c, s, video_title="", job=None):
+    """Hear just the chosen seconds again, properly; then never start or stop in the middle of a word."""
+    info = hear(proj, max(0.0, c["start"] - 2.0), min(float(proj["duration"]), c["end"] + 2.0), s, video_title, job)
+    for w in clips_mod.flat_words(project.load_transcript(proj)):
+        if w["s"] < c["start"] < w["e"]:
+            c["start"] = round(max(0.0, w["s"] - 0.05), 3)
+        if w["s"] < c["end"] < w["e"]:
+            c["end"] = round(min(float(proj["duration"]), w["e"] + 0.1), 3)
+    c.pop("text_override", None)                     # it was built from the rough words
+    return info
+
+
+def hear(proj, a, b, s, video_title="", job=None):
+    """Write the words of seconds a..b into the transcript: Whisper for the times, the Turkish model and Gemini for the words.
+    -> {"about", "who", "drafts"}"""
     d = project.proj_dir(proj)
-    tr = project.load_transcript(proj)
-    a, b = max(0.0, c["start"] - 2.0), min(float(proj["duration"]), c["end"] + 2.0)
+    tr = project.load_transcript(proj) or {"language": "tr", "segments": []}
     part = d / "clip.wav"
     if not (d / "audio.wav").exists():
         media.extract_audio(proj["path"], d / "audio.wav")
@@ -643,40 +703,37 @@ def refine(proj, c, s, model, job=None):
             out.setparams(w.getparams())
             out.writeframes(data)
     if job:
-        job.update("altyazı düzgün modelle yazılıyor", 0.5)
-    new = transcribe.transcribe(part, b - a, dict(s, whisper_model=model),
-                                lambda m, f: None, job.cancelled if job else (lambda: False))
-    words = [{"w": w["w"], "s": round(w["s"] + a, 3), "e": round(w["e"] + a, 3)}
-             for seg in new["segments"] for w in seg["words"]]
+        job.update("konuşma dinleniyor (1/2)", 0.4)
+    model = s.get("clip_whisper") or s.get("whisper_model")
+    cancel = job.cancelled if job else (lambda: False)
+    try:
+        new = transcribe.transcribe(part, b - a, dict(s, whisper_model=model), lambda m, f: None, cancel)
+    except Cancelled:
+        raise
+    except Exception as e:
+        log(f"  {model} kullanılamadı ({str(e)[:120]}), {s.get('whisper_model')} ile yazılıyor")
+        new = transcribe.transcribe(part, b - a, s, lambda m, f: None, cancel)
+    words = [w for seg in new["segments"] for w in seg["words"]]
     if not words:
-        return
+        raise Skip("bu bölümde konuşma duyulmadı")
+    if job:
+        job.update("Türkçe model ve Gemini dinliyor (2/2)", 0.55)
+    timed = " ".join(w["w"] for w in words)
+    text, about, who, drafts = listen.best_text(s, transcribe.load_wav(part), timed, video_title, log)
+    if who != "whisper":
+        words = listen.align(words, text.split()) or words
+    log(f"  yazan: {who}; " + ", ".join(f"{k} benzerlik %{100 * listen.similar(text, v):.0f}" for k, v in drafts.items()))
+    words = [{"w": w["w"], "s": round(w["s"] + a, 3), "e": round(w["e"] + a, 3)} for w in words]
     mid = lambda w: (w["s"] + w["e"]) / 2
     segs = []
     for seg in tr["segments"]:                       # drop the rough words of this window, keep the rest
         keep = [w for w in seg["words"] if not a <= mid(w) <= b]
         if keep:
-            segs.append(dict(seg, words=keep, start=keep[0]["s"], end=keep[-1]["e"],
-                             text=" ".join(w["w"] for w in keep)))
+            segs.append(dict(seg, words=keep, start=keep[0]["s"], end=keep[-1]["e"], text=" ".join(w["w"] for w in keep)))
     segs.append({"start": words[0]["s"], "end": words[-1]["e"], "text": " ".join(w["w"] for w in words), "words": words})
     segs.sort(key=lambda x: x["start"])
     project.save_transcript(proj, dict(tr, segments=segs), proj["transcript_sig"])
-    for w in words:                                  # never start or stop in the middle of a word
-        if w["s"] < c["start"] < w["e"]:
-            c["start"] = round(max(0.0, w["s"] - 0.05), 3)
-        if w["s"] < c["end"] < w["e"]:
-            c["end"] = round(min(float(proj["duration"]), w["e"] + 0.1), 3)
-    c.pop("text_override", None)                     # it was built from the rough words
-    said = " ".join(w["w"] for w in words if c["start"] <= mid(w) <= c["end"])
-    if gemini.ai_ready(s):
-        if s.get("ai_fix_text", True):
-            try:
-                c["text_override"] = clips_mod.fix_texts(s, [{"id": 0, "text": project.clip_text(proj, c, s)}])[0]
-            except Exception:
-                c.pop("text_override", None)
-    else:                                            # the free picker took title/hook from the rough words
-        first = next((x for x in re.split(r"(?<=[.!?…])\s+", said) if len(x.split()) >= 2), said)
-        c["title"] = " ".join(first.split()[:7]).strip(" .,;:")
-        c["hook"], c["description"] = "", ""
+    return {"about": about, "who": who, "drafts": {k: v[:900] for k, v in drafts.items()}}
 
 
 def send(item, st, today, plan=None, fill=""):
@@ -694,7 +751,7 @@ def send(item, st, today, plan=None, fill=""):
                           "period": item.get("period", ""), "took": item.get("took", ""), "publish_utc": utc,
                           "publish_at": when.strftime("%d.%m %H:%M") if when else "",
                           "hook_title": bool(item.get("hook_title")), "edit": item.get("edit", ""),
-                          "desc": item.get("desc", ""), "tags": tags, "approved": bool(item.get("approved"))})
+                          "desc": item.get("desc", ""), "tags": tags, "topic": item.get("topic", ""), "heard": item.get("heard") or {}, "approved": bool(item.get("approved"))})
     log(f"  yüklendi ({'planlandı ' + when.strftime('%d.%m %H:%M') if when else 'özel taslak'}): {item['title']} "
         f"-> https://studio.youtube.com/video/{yt_id}/edit")
     return yt_id
@@ -797,6 +854,8 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
                     ctx = channel_profile(items)
                     st["top"], st["ctx"] = ctx["top"], ctx
                     brain.learn(st["learn"], st["uploads"][-80:], items)
+                    if gemini.ai_ready(settings):
+                        ctx.update(what_works(settings, st, ctx))
                     now = dt.datetime.now().astimezone()
                     slots = parse_slots(settings.get("auto_slots", ""))
                     if slots:
@@ -914,6 +973,7 @@ def run(settings=None, today=None, dry=False, rng=None, count=None, job=None):
             raise
         finally:
             winsys.keep_awake(False)
+            listen.release()
             write_report(st)
         if offline:
             toast("Klip Atölyesi: YouTube girişi gerekli", f"{len(st['pending'])} klip hazır, giriş yapınca kendiliğinden yüklenecek.")
@@ -962,7 +1022,9 @@ def overview(settings, today=None):
                 next_run=next_run, pending=len(st["pending"]),
                 top=st.get("top") or [],
                 uploads=[{k: u.get(k) for k in ("date", "title", "yt_id", "source_title", "took", "publish_at", "hook_title", "edit")}
-                         for u in list(reversed(st["uploads"]))[:100]])
+                         for u in list(reversed(st["uploads"]))[:100]],
+                last=[{k: u.get(k) for k in ("yt_id", "title", "topic", "tags", "desc", "heard")} for u in st["uploads"][-2:]],
+                lesson=(st.get("lesson") or {}).get("text", ""))
 
 
 # ------------------------------------------------------------------ approval screen
@@ -1149,6 +1211,7 @@ def main(argv=None):
         if server.self_update("app.auto", argv):          # the scheduled run also works with the newest version
             return 0
         s, st = config.load_settings(), load_state()
+        stats.refresh(force=True)                         # one look a day, also when there is nothing to make
         if quota(st, s, dt.date.today()) > 0:
             refresh_downloader()
         log(f"Bitti: {run()}")
