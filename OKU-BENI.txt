@@ -256,3 +256,6 @@ SURUM 0.16.0
 - Her pazar kendi basina calisir, onay beklemez, YouTube'a gizli yukler. YouTube girisi duserse klipleri yine hazirlar, giris yapilinca yukler.
 - Once en yeni vloglar kullanilir. Haftada 7 klip (gunde 1). Zayif an varsa o video atlanir.
 - Fragman, dongu, ekran basligi ve TikTok bolumu kaldirildi. Sayfada yalnizca en cok izlenen Shorts'lar kaldi.
+
+SURUM 0.16.1
+- Aciklamada hashtag iki kez yazilmaz. An secimi daha secici, etiketler konuya daha bagli.

@@ -313,7 +313,8 @@ def build_meta(c, source, sentences=(), upper=True, desc="", hashtags="", base_t
     # only three hashtags show above the title: the first of the user's, then what this clip is about, then the rest
     found = [t for t in topic_hashtags(title, sentences) if t not in marks]
     marks = (marks[:1] + found + marks[1:])[:3]
-    text = "\n\n".join(x for x in ((desc or "").strip(), " ".join(marks)) if x)
+    plain = re.sub(r"(?:\s*#\w+)+\s*$", "", desc or "").strip()      # the channel's usual text may already end with hashtags
+    text = "\n\n".join(x for x in (plain, " ".join(marks)) if x)
     tags = list(base_tags)
     seen = {_fold(t) for t in tags}
     for t in c.get("tags") or []:
@@ -474,7 +475,7 @@ def _best(cands, segments, s, video_title):
         marks = None
     if marks is None:
         return cands[0]
-    if not marks or max(marks.values()) < 6:
+    if not marks or max(marks.values()) < 7:
         raise Skip("öne çıkan, tek başına anlaşılır bir an yok")
     return cands[max(marks, key=lambda i: (marks[i], -i))]
 

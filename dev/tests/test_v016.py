@@ -94,6 +94,9 @@ except auto.Skip: ok = True
 check("nothing worth it -> this video is skipped instead of a weak short", ok)
 gemini.ask_json, gemini.ai_ready = real_ask, real_ready
 
+m = auto.build_meta({"title": "x"}, {}, desc="reklam yok.\n\n#vlog #günlükvlog #türkçevlog", hashtags="#vlog #günlükvlog #türkçevlog")
+check("hashtags are written once, also when the channel's text already has them", m[1] == "reklam yok.\n\n#vlog #günlükvlog #türkçevlog", m[1])
+
 # ---- newest vlogs first
 vs = [{"id": f"vid{i:08d}", "title": f"V{i}"} for i in range(8)]
 st = auto.load_state()

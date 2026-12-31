@@ -91,6 +91,7 @@ def judge(settings, texts, video_title=""):
         "değilse, kopuk cümlelerden oluşuyorsa false.\n"
         "- score 1-10: gerçekten ÖNE ÇIKAN bir an mı? 8-10: net bir olay, komik bir durum, itiraf, şaşırtıcı ya da çok tanıdık bir düşünce; "
         "ilk cümle durduruyor ve bir sonuca varıyor. 5-7: idare eder. 1-4: sıradan geçiş konuşması, selamlama, boş sohbet.\n"
+        "- Önemsiz anlık ayrıntılar (burnunda bir şey var, saçım nasıl, ışık kötü, kamera kaydı mı) komik bir olaya dönüşmüyorsa en çok 4 alır.\n"
         "Kibar olma, çoğu aday 8'i hak etmez.\n\nAdaylar:\n" + lines)
     obj, _ = gemini.ask_json(settings, prompt, _ORDER)
     out = {}
@@ -127,14 +128,15 @@ def package(settings, text, video_title="", learned=None, top=()):
         "'Bir hafta yoktuk özlemedin mi'.\n"
         + (f"- Kanal sahibi önceki önerileri şöyle düzeltti, onun tarzını öğren:\n{pairs}\n" if pairs else "")
         + (("- Kanalda en çok izlenenler: " + "; ".join(x.get("title", "") for x in top) + "\n") if top else "") +
-        "\nETİKETLER (tags), 12-16 tane:\n"
+        "\nETİKETLER (tags), 6-14 tane (konu darsa az yaz, sayıyı doldurmak için uydurma; gerisini araç tamamlıyor):\n"
         "- Her etiket, bu KONUYU merak eden birinin YouTube arama kutusuna yazacağı bir şey olsun: 1-4 kelimelik isimler "
         "(örn. konu 350Z ise: nissan 350z, 350z, nissan 350z türkiye, spor araba, araba tutkusu; konu iş görüşmesi ise: iş görüşmesi, "
         "iş başvurusu, işsizlik, iş bulmak, mülakat).\n"
         "- Konuşmadan cümle parçası, çekimli fiil, bağlaç, tek başına anlamsız kelime ALMA (YASAK örnekler: 'giderken', 'kendi', "
         "'maaşımı verdim', 'güzeldi sonrasında', 'şöyle', 'kalan'). Yanlış duyulmuş, anlamı olmayan kelimeleri kullanma.\n"
         "- Klipte adı geçen gerçek kişi, marka, film, yer, araç varsa ekle. Konuyla ilgisi olmayan popüler etiket ekleme.\n"
-        "- 'vlog', 'shorts', 'keşfet' gibi genel etiketleri yazma, onlar ayrıca ekleniyor.\n"
+        "- 'vlog', 'shorts', 'keşfet', 'samimi sohbet', 'eğlenceli anlar', 'youtube türkiye' gibi HER videoya uyan genel etiketleri yazma, "
+        "onlar ayrıca ekleniyor. Yazım hatası olan etiket yazma.\n"
         + (f"- Kanal sahibinin elle eklediği iyi örnekler: {added}\n" if added else "")
         + (f"- Kanal sahibinin SİLDİĞİ kötü etiketler, benzerlerini yazma: {bad}\n" if bad else ""))
     obj, _ = gemini.ask_json(settings, prompt, _PACK)
